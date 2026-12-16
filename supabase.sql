@@ -11,6 +11,8 @@ alter table products add column if not exists cup text check (cup in ('shot','co
 -- כוסות וקערות חד״פ (bowl_s קטנה, bowl_l גדולה): מלאי ציבורי, עלות ליחידה פרטית ב-secrets.data.cupCosts
 create table if not exists cups (id text primary key check (id in ('shot','cold','hot','bowl_s','bowl_l')), name text not null,
   stock int not null default 0 check (stock >= 0), sort int not null default 0);
+-- שתייה קלה: משקה שמקושר למיקסר (zsrc). המלאי שלו הוא המלאי של המיקסר
+alter table products add column if not exists zsrc text;
 create table if not exists mixers (
   id text primary key, name text not null, stock int not null default 0 check (stock >= 0),
   hide boolean not null default false, sort int not null default 0);
@@ -65,6 +67,10 @@ insert into products (id, name, cat, price, stock, mix, sort) values
 on conflict (id) do nothing;
 update products set cup = 'bowl_l' where id = 'nn' and cup is null;
 update products set cup = 'bowl_s' where id = 'np' and cup is null;
+-- שתייה קלה: שורה לכל מיקסר, מחיר 0 (אזל) עד שממלאים בניהול, כוס קרה
+insert into products (id, name, cat, price, stock, mix, sort, cup, zsrc)
+  select 's_' || z.id, z.name, 'שתייה קלה', 0, 0, false, 20 + z.sort, 'cold', z.id from mixers z
+on conflict (id) do nothing;
 
 -- ---------- עזרים פנימיים ----------
 create or replace function _pin_ok(p_pin text) returns boolean language plpgsql security definer set search_path = public as $$
@@ -83,7 +89,7 @@ create or replace function _bad_pin() returns jsonb language sql security define
 create or replace function _restock(p_items jsonb, p_sign int) returns void language plpgsql security definer set search_path = public as $$
 begin
   update products p set stock = greatest(p.stock + p_sign * s.q, 0)
-    from (select x->>'pid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x group by 1) s where p.id = s.id;
+    from (select x->>'pid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x group by 1) s where p.id = s.id and p.zsrc is null;
   update mixers z set stock = greatest(z.stock + p_sign * s.q, 0)
     from (select x->>'zid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x where x->>'zid' is not null group by 1) s where z.id = s.id;
   update cups c set stock = greatest(c.stock + p_sign * s.q, 0)
@@ -108,14 +114,19 @@ begin
       if not found then return '{"ok":false,"error":"bad_option"}'; end if;
     elsif coalesce(it->>'zid', '') <> '' then return '{"ok":false,"error":"bad_option"}';
     end if;
+    if p.zsrc is not null then  -- שתייה קלה: בלי מחיר = אזל, המלאי הוא של המיקסר
+      if p.price <= 0 then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', 0); end if;
+      select * into z from mixers where id = p.zsrc and not hide;
+      if not found then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', 0); end if;
+    end if;
     nP := nP || jsonb_build_object(p.id, coalesce((nP->>p.id)::int, 0) + q);
-    if (nP->>p.id)::int > p.stock then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', p.stock); end if;
+    if p.zsrc is null and (nP->>p.id)::int > p.stock then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', p.stock); end if;
     if z.id is not null then
       nZ := nZ || jsonb_build_object(z.id, coalesce((nZ->>z.id)::int, 0) + q);
       if (nZ->>z.id)::int > z.stock then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', z.name, 'left', z.stock); end if;
     end if;
     tot := tot + q * p.price;
-    outi := outi || jsonb_build_array(jsonb_build_object('pid', p.id, 'zid', z.id, 'name', p.name || coalesce(' ' || z.name, ''), 'qty', q, 'price', p.price, 'cup', p.cup));
+    outi := outi || jsonb_build_array(jsonb_build_object('pid', p.id, 'zid', z.id, 'name', case when p.zsrc is not null then p.name else p.name || coalesce(' ' || z.name, '') end, 'qty', q, 'price', p.price, 'cup', p.cup));
   end loop;
   insert into orders (items, total, requested_method) values (outi, tot, p_method) returning * into o;
   return jsonb_build_object('ok', true, 'id', o.id, 'number', o.number, 'total', o.total);

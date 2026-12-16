@@ -10,9 +10,16 @@
     P('cv', 'צ׳ייסר וודקה', 'צ׳ייסרים', 12, 30, 0, 9, 'shot'), P('cg', 'צ׳ייסר ג׳ין', 'צ׳ייסרים', 12, 20, 0, 10, 'shot'), P('ca', 'צ׳ייסר ערק', 'צ׳ייסרים', 12, 30, 0, 11, 'shot'),
     P('nn', 'נאצ׳וס', 'מנצ׳יז', 10, 0, 0, 12, 'bowl_l'), P('np', 'פיצוחי מנצ׳יז', 'מנצ׳יז', 8, 0, 0, 13, 'bowl_s')
   ];
+  // מלאי של שתייה קלה = מלאי המיקסר (0 אם אין מחיר, או שהמיקסר מוסתר או נמחק)
+  const linkSoft = (products, mixers) => products.map(p => {
+    if (!p.zsrc) return p; const z = mixers.find(x => x.id === p.zsrc);
+    return Object.assign({}, p, { stock: p.price > 0 && z && !z.hide ? z.stock : 0 });
+  });
   const SEED_C = [{ id: 'shot', name: 'צ׳ייסר', stock: 0, sort: 1 }, { id: 'cold', name: 'קר', stock: 0, sort: 2 }, { id: 'hot', name: 'חם', stock: 0, sort: 3 },
     { id: 'bowl_s', name: 'קערה קטנה', stock: 0, sort: 4 }, { id: 'bowl_l', name: 'קערה גדולה', stock: 0, sort: 5 }];
   const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'מיץ אשכוליות'].map((name, i) => ({ id: 'z' + i, name, stock: 60, hide: false, sort: i }));
+  // שתייה קלה: שורה לכל מיקסר, מקושרת אליו (zsrc). מחיר 0 = אזל עד שממלאים
+  SEED_Z.forEach(z => SEED_P.push(Object.assign(P('s_' + z.id, z.name, 'שתייה קלה', 0, 0, 0, 20 + z.sort, 'cold'), { zsrc: z.id })));
   const SEED_PRIV = { costs: { gs: 6, mk: 9, sg: 7, mv: 8, mg: 9, ma: 7, mj: 10, mc: 9, cv: 2, cg: 3, ca: 2 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
   const MSG = {
     closed: 'הבר סגור כרגע להזמנות', sold_out: 'לא נשאר מספיק במלאי', bad_pin: 'PIN שגוי', locked: 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות',
@@ -38,6 +45,7 @@
       let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (!d) { d = { products: clone(SEED_P), mixers: clone(SEED_Z), settings: { is_open: true, bit_phone: '', bit_link: '' }, priv: clone(SEED_PRIV), pin: DEFAULT_PIN, orders: [], seq: 100, fails: [] }; save(d); }
       if (!d.cups) d.cups = clone(SEED_C);
+      SEED_P.filter(p => p.zsrc && !d.products.some(x => x.id === p.id)).forEach(p => d.products.push(clone(p)));
       SEED_C.forEach(c => { if (!d.cups.some(x => x.id === c.id)) d.cups.push(clone(c)); });
       return d;
     }
@@ -51,7 +59,7 @@
     }
     function restock(d, o, sign) {
       o.items.forEach(it => {
-        const p = d.products.find(x => x.id === it.pid); if (p) p.stock = Math.max(0, p.stock + sign * it.qty);
+        const p = d.products.find(x => x.id === it.pid && !x.zsrc); if (p) p.stock = Math.max(0, p.stock + sign * it.qty);
         const z = it.zid && d.mixers.find(x => x.id === it.zid); if (z) z.stock = Math.max(0, z.stock + sign * it.qty);
         const c = it.cup && d.cups.find(x => x.id === it.cup); if (c) c.stock = Math.max(0, c.stock + sign * it.qty);
       });
@@ -60,7 +68,7 @@
     const ord = fn => bar((d, id, ...a) => { const o = d.orders.find(x => x.id === id); if (!o) fail('not_found'); fn(d, o, ...a); });
     return {
       mode: 'local',
-      async load() { const d = read(); return { products: sorted(d.products), mixers: sorted(d.mixers), cups: sorted(d.cups), settings: d.settings }; },
+      async load() { const d = read(); return { products: linkSoft(sorted(d.products), d.mixers), mixers: sorted(d.mixers), cups: sorted(d.cups), settings: d.settings }; },
       async listOrders() { return read().orders.slice().reverse(); },
       async getOrder(id) { return read().orders.find(o => o.id === id) || null; },
       async placeOrder(items, method) {
@@ -75,10 +83,11 @@
           let z = null;
           if (p.mix) { z = d.mixers.find(x => x.id === it.zid && !x.hide); if (!z) fail('bad_option'); }
           else if (it.zid) fail('bad_option');
-          needP[p.id] = (needP[p.id] || 0) + q; if (needP[p.id] > p.stock) throw mkErr({ error: 'sold_out', item: p.name, left: p.stock });
+          if (p.zsrc) { z = d.mixers.find(x => x.id === p.zsrc && !x.hide); if (!(p.price > 0) || !z) throw mkErr({ error: 'sold_out', item: p.name, left: 0 }); }
+          needP[p.id] = (needP[p.id] || 0) + q; if (!p.zsrc && needP[p.id] > p.stock) throw mkErr({ error: 'sold_out', item: p.name, left: p.stock });
           if (z) { needZ[z.id] = (needZ[z.id] || 0) + q; if (needZ[z.id] > z.stock) throw mkErr({ error: 'sold_out', item: z.name, left: z.stock }); }
           total += q * p.price;
-          out.push({ pid: p.id, zid: z ? z.id : null, name: p.name + (z ? ' ' + z.name : ''), qty: q, price: p.price, cup: p.cup || null });
+          out.push({ pid: p.id, zid: z ? z.id : null, name: p.name + (z && !p.zsrc ? ' ' + z.name : ''), qty: q, price: p.price, cup: p.cup || null });
         }
         const o = { id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), number: ++d.seq, items: out, total,
           requested_method: method, paid_method: null, created_at: new Date().toISOString(), paid_at: null, served_at: null, cancelled_at: null };
@@ -131,7 +140,7 @@
       async load() {
         const [products, mixers, settings, cups] = await Promise.all([q(sb.from('products').select('*').order('sort')), q(sb.from('mixers').select('*').order('sort')),
           q(sb.from('settings').select('*').eq('id', 1).single()), q(sb.from('cups').select('*').order('sort')).catch(() => [])]);
-        return { products, mixers, settings, cups };
+        return { products: linkSoft(products, mixers), mixers, settings, cups };
       },
       listOrders: () => q(sb.from('orders').select('*').order('created_at', { ascending: false }).limit(3000)),
       getOrder: id => q(sb.from('orders').select('*').eq('id', id).maybeSingle()),

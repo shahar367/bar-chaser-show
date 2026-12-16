@@ -4,13 +4,16 @@
   const $ = s => document.querySelector(s);
   let pin = localStorage.getItem('mendo_pin') || '', defaultPin = false, typed = '';
   let tab = 'o', filt = 'open', search = '', sound = localStorage.getItem('mendo_sound') !== '0';
-  let menu = [], mixers = [], cups = [], settings = {}, orders = [], priv = { costs: {}, cupCosts: {}, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } }, known = null;
+  let menu = [], mixers = [], cups = [], settings = {}, orders = [], priv = { costs: {}, cupCosts: {}, mixCosts: {}, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } }, known = null;
   const CUP = { shot: 'כוס צ׳ייסר', cold: 'כוס קר', hot: 'כוס חם', bowl_s: 'קערה קטנה', bowl_l: 'קערה גדולה' };
   const isBowl = id => /^bowl/.test(id || '');
   const fill = v => !(v > 0) ? ' <span style="color:var(--acc);font-weight:700">· למלא</span>' : '';
   // עלות כוס למשקה: לפי הכוס ששמורה בהזמנה, ואם אין (הזמנה ישנה) לפי הכוס של המשקה היום
   const cupOf = (pid, it) => it && 'cup' in it ? it.cup : ((menu.find(m => m.id === pid) || {}).cup || null);
   const cupCost = c => c ? (priv.cupCosts[c] || 0) : 0;
+  // עלות מנה: שתייה קלה לוקחת את עלות המיקסר שלה
+  const unitCost = pid => { const m = menu.find(x => x.id === pid); return m && m.zsrc ? (priv.mixCosts[m.zsrc] || 0) : (priv.costs[pid] || 0); };
+  const mixName = id => (mixers.find(z => z.id === id) || {}).name || 'נמחק';
 
   // ---------- PIN ----------
   function pinView() {
@@ -20,7 +23,7 @@
   async function tryPin(p) {
     try {
       const r = await DB.bar.check(p); pin = p; defaultPin = !!r.default_pin; localStorage.setItem('mendo_pin', p); typed = '';
-      priv = await DB.bar.getPrivate(p) || priv; priv.costs = priv.costs || {}; priv.cupCosts = priv.cupCosts || {}; await start();
+      priv = await DB.bar.getPrivate(p) || priv; priv.costs = priv.costs || {}; priv.cupCosts = priv.cupCosts || {}; priv.mixCosts = priv.mixCosts || {}; await start();
     } catch (e) { typed = ''; pin = ''; localStorage.removeItem('mendo_pin'); pinView(); toast(e.message, true); }
   }
 
@@ -84,22 +87,23 @@
       <div class="card${m.hide ? ' off' : ''}" data-id="${esc(m.id)}"><div class="hd"><b>${esc(m.name)}</b>${m.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${m.hide ? 'מוסתר' : 'מוצג'}</span>
         <button class="sw${m.hide ? '' : ' on'}" data-hide="1" role="switch" aria-checked="${!m.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-del="1" aria-label="מחיקה">×</button></div>
       <div class="g"><label>שם<input data-f="name" value="${esc(m.name)}"></label><label>קטגוריה<input data-f="cat" list="cl" value="${esc(m.cat)}"></label>
-        <label>מחיר ₪<input data-f="price" type="number" inputmode="decimal" value="${m.price}"></label><label>עלות למנה ₪${fill(priv.costs[m.id])}<input data-cost="1" type="number" inputmode="decimal" value="${priv.costs[m.id] || 0}"></label>
-        <label>מלאי (מנות)${fill(m.stock)}${stepper('st', m.stock)}</label>
+        <label>מחיר ₪${m.zsrc ? fill(m.price) : ''}<input data-f="price" type="number" inputmode="decimal" value="${m.price}"></label>${m.zsrc ? `<label>עלות למנה ₪${fill(priv.mixCosts[m.zsrc])}<input disabled value="${priv.mixCosts[m.zsrc] || 0}" title="נלקח מעלות המיקסר"></label>
+        <label class="w">מלאי: משותף עם המיקסר ${esc(mixName(m.zsrc))} (${(mixers.find(z => z.id === m.zsrc) || {}).stock || 0} מנות). עלות ומלאי נערכים בלשונית מיקסרים.</label>` : `<label>עלות למנה ₪${fill(priv.costs[m.id])}<input data-cost="1" type="number" inputmode="decimal" value="${priv.costs[m.id] || 0}"></label>
+        <label>מלאי (מנות)${fill(m.stock)}${stepper('st', m.stock)}</label>`}
         <label>${isBowl(m.cup) || m.cat === 'מנצ׳יז' ? 'קערה חד״פ' : 'כוס חד״פ'}<select data-f="cup">${[['', 'בלי כוס או קערה'], ...Object.entries(CUP)].map(([k, n]) => `<option value="${k}"${(m.cup || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-        <label class="w" style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--txt)"><input type="checkbox" data-f="mix" ${m.mix ? 'checked' : ''} style="width:22px;height:22px;min-height:0"> מיקס: הלקוח בוחר מיקסר</label></div></div>`).join('')).join('') +
+        ${m.zsrc ? '' : `<label class="w" style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--txt)"><input type="checkbox" data-f="mix" ${m.mix ? 'checked' : ''} style="width:22px;height:22px;min-height:0"> מיקס: הלקוח בוחר מיקסר</label>`}</div></div>`).join('')).join('') +
       `<button class="big full" id="newi">+ משקה חדש</button><p class="note">שינוי נשמר מיד ומופיע אצל הלקוח. המלאי יורד לבד כשמסמנים "שולם".</p>`;
   }
   function mixView() {
     return mixers.map(z => `<div class="card${z.hide ? ' off' : ''}" data-z="${esc(z.id)}"><div class="hd"><b>${esc(z.name)}</b>${z.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${z.hide ? 'מוסתר' : 'מוצג'}</span>
       <button class="sw${z.hide ? '' : ' on'}" data-zh="1" role="switch" aria-checked="${!z.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-zd="1" aria-label="מחיקה">×</button></div>
-      <div class="g"><label>שם<input data-zf="name" value="${esc(z.name)}"></label><label>מלאי (מנות)${stepper('zs', z.stock)}</label></div></div>`).join('') +
-      `<button class="big full" id="newz">+ מיקסר חדש</button><p class="note">מיקסר חדש מופיע מיד בבחירה של כל המיקסים. כל כוס מיקס מורידה מנה אחת מהמיקסר.</p>`;
+      <div class="g"><label>שם<input data-zf="name" value="${esc(z.name)}"></label><label>מלאי (מנות)${stepper('zs', z.stock)}</label><label>עלות ליחידה ₪ (לשתייה קלה)${fill(priv.mixCosts[z.id])}<input data-zc="1" type="number" inputmode="decimal" step="0.1" value="${priv.mixCosts[z.id] || 0}"></label></div></div>`).join('') +
+      `<button class="big full" id="newz">+ מיקסר חדש</button><p class="note">מיקסר חדש מופיע מיד בבחירה של כל המיקסים. כל כוס מיקס מורידה מנה אחת מהמיקסר. שתייה קלה משתמשת באותו מלאי ובעלות שכאן.</p>`;
   }
   function calcView() {
     const C = priv.calc, pd = paidOrders(), real = pd.reduce((s, o) => s + o.total, 0);
-    const realK = pd.reduce((s, o) => s + o.items.reduce((a, i) => a + ((priv.costs[i.pid] || 0) + cupCost(cupOf(i.pid, i))) * i.qty, 0), 0);
-    const v = menu.filter(m => !m.hide), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + (priv.costs[m.id] || 0) + cupCost(m.cup), 0) / Math.max(v.length, 1);
+    const realK = pd.reduce((s, o) => s + o.items.reduce((a, i) => a + (unitCost(i.pid) + cupCost(cupOf(i.pid, i))) * i.qty, 0), 0);
+    const v = menu.filter(m => !m.hide && !(m.zsrc && !(m.price > 0))), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + unitCost(m.id) + cupCost(m.cup), 0) / Math.max(v.length, 1);
     const proj = C.mode !== 'real', rev = proj ? C.proj * avgP : real, cost = proj ? C.proj * avgK : realK;
     const vat = rev * C.vat / (100 + C.vat), share = rev * C.share / 100, bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
     const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בא', bar, 'var(--blue)']];
@@ -118,8 +122,9 @@
   }
   function sumView() {
     const s = stats(), rows = Object.entries(s.per).sort((a, b) => b[1].r - a[1].r);
+    const soft = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + ((menu.find(m => m.id === i.pid) || {}).zsrc ? unitCost(i.pid) * i.qty : 0), 0), 0);
     const disp = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + cupCost(cupOf(i.pid, i)) * i.qty, 0), 0);
-    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
+    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['עלות שתייה קלה', ils(soft)], ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
       <button class="big full" id="csv" style="margin:0 0 10px">ייצוא CSV של כל ההזמנות</button>
       <div class="card"><table><tr><th>משקה</th><th>כמות</th><th>הכנסה</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${ils(v.r)}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין מכירות</td></tr>'}</table></div>`;
   }
@@ -137,7 +142,7 @@
   function render() {
     const T = [['o', 'הזמנות'], ['m', 'תפריט ומלאי'], ['x', 'מיקסרים'], ['p', 'מחשבון רווח'], ['r', 'סיכום'], ['g', 'ביט והגדרות']];
     const open = orders.filter(o => !o.cancelled_at && !o.served_at).length, inn = paidOrders().reduce((a, o) => a + o.total, 0);
-    const low = menu.filter(m => !m.hide && m.stock <= 5).length + mixers.filter(z => !z.hide && z.stock <= 5).length;
+    const low = menu.filter(m => !m.hide && !m.zsrc && m.stock <= 5).length + mixers.filter(z => !z.hide && z.stock <= 5).length;
     const focusQ = document.activeElement && document.activeElement.id === 'q';
     $('#view').innerHTML = `<div class="topbar"><button class="oc ${settings.is_open ? 'open' : 'shut'}" id="toggle">${settings.is_open ? '● פתוח להזמנות' : '● סגור להזמנות'}</button><a class="chip" href="./" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;height:40px;text-decoration:none">צד לקוח ↗</a></div>
       ${defaultPin ? '<div class="warn">ה-PIN עדיין ברירת המחדל. להחליף בלשונית "ביט והגדרות".</div>' : ''}
@@ -210,6 +215,7 @@
     if (d.f && m) { const v = d.f === 'mix' ? s.checked : d.f === 'price' ? Math.max(0, parseFloat(s.value) || 0) : (s.value.trim() || m[d.f]); saveP({ ...m, [d.f]: v }); }
     else if (d.cost && m) { priv.costs[m.id] = Math.max(0, parseFloat(s.value) || 0); savePriv().then(() => { toast('נשמר'); render(); }); }
     else if (d.stv && m) saveP({ ...m, stock: Math.max(0, parseInt(s.value, 10) || 0) });
+    else if (d.zc && z) { priv.mixCosts[z.id] = Math.max(0, parseFloat(s.value) || 0); savePriv().then(() => { toast('נשמר'); render(); }); }
     else if (d.zf && z) saveZ({ ...z, name: s.value.trim() || z.name });
     else if (d.zsv && z) saveZ({ ...z, stock: Math.max(0, parseInt(s.value, 10) || 0) });
     else if (d.cc) { priv.calc[d.cc] = +s.value || 0; savePriv(); render(); }
