@@ -1,0 +1,218 @@
+// ניהול: PIN, הזמנות בזמן אמת, תפריט ומלאי, מיקסרים, מחשבון רווח, סיכום, ביט והגדרות
+(function () {
+  const { esc, ils, time, toast } = U;
+  const $ = s => document.querySelector(s);
+  let pin = localStorage.getItem('mendo_pin') || '', defaultPin = false, typed = '';
+  let tab = 'o', filt = 'open', search = '', sound = localStorage.getItem('mendo_sound') !== '0';
+  let menu = [], mixers = [], settings = {}, orders = [], priv = { costs: {}, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } }, known = null;
+
+  // ---------- PIN ----------
+  function pinView() {
+    $('#view').innerHTML = `<div class="pinpad"><p class="note">קוד ניהול</p><div class="dots">${[0, 1, 2, 3].map(i => `<i class="${typed.length > i ? 'f' : ''}"></i>`).join('')}${typed.length > 4 ? `<span>+${typed.length - 4}</span>` : ''}</div>
+      <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="del" aria-label="מחיקה">⌫</button><button data-k="0">0</button><button data-k="ok" class="ok" aria-label="כניסה">✓</button></div></div>`;
+  }
+  async function tryPin(p) {
+    try {
+      const r = await DB.bar.check(p); pin = p; defaultPin = !!r.default_pin; localStorage.setItem('mendo_pin', p); typed = '';
+      priv = await DB.bar.getPrivate(p) || priv; priv.costs = priv.costs || {}; await start();
+    } catch (e) { typed = ''; pin = ''; localStorage.removeItem('mendo_pin'); pinView(); toast(e.message, true); }
+  }
+
+  // ---------- נתונים ----------
+  let busy = false, again = false;
+  async function refresh() {
+    if (busy) { again = true; return; } busy = true;
+    try {
+      const [d, o] = await Promise.all([DB.load(), DB.listOrders()]);
+      menu = d.products; mixers = d.mixers; settings = d.settings; orders = o;
+      if (known && sound && orders.some(x => !known.has(x.id))) beep();
+      known = new Set(orders.map(x => x.id));
+      const ae = document.activeElement;
+      if (!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT') && ae.id !== 'q')) render();
+    } catch (e) { toast('בעיית חיבור: ' + e.message, true); }
+    busy = false; if (again) { again = false; refresh(); }
+  }
+  async function act(fn, msg) {
+    try { await fn(); if (msg) toast(msg); } catch (e) {
+      toast(e.message, true);
+      if (e.code === 'bad_pin') { pin = ''; localStorage.removeItem('mendo_pin'); pinView(); return; }
+    }
+    document.activeElement && document.activeElement.blur && document.activeElement.blur();
+    await refresh();
+  }
+  let ctx;
+  function beep() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [0, .18].forEach(t => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(.25, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + t + .15); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + .16); });
+      navigator.vibrate && navigator.vibrate(150);
+    } catch (e) {}
+  }
+
+  // ---------- תצוגה ----------
+  const desc = o => o.items.map(i => `<b style="font-size:15px">${i.qty}×</b> ${esc(i.name)}`).join(' · ');
+  const paidOrders = () => orders.filter(o => o.paid_method && !o.cancelled_at);
+  function oCard(o) {
+    const want = o.requested_method; let a;
+    if (o.cancelled_at) a = `<button class="sm" data-uncx="${o.id}">שחזור</button>`;
+    else if (!o.paid_method) a = `<button class="cash ${want === 'cash' ? 'want' : ''}" data-paid="cash" data-id="${o.id}">שולם במזומן</button><button class="bitb ${want === 'bit' ? 'want' : ''}" data-paid="bit" data-id="${o.id}">שולם בביט</button><button class="sm" data-cx="${o.id}">ביטול</button>`;
+    else a = (o.served_at ? `<button class="sm" data-srv="0" data-id="${o.id}">החזרה לפתוחות</button>` : `<button data-srv="1" data-id="${o.id}">הוגש</button>`) + `<button class="sm" data-paid="" data-id="${o.id}">ביטול תשלום</button>`;
+    const st = o.cancelled_at ? 'בוטלה' : o.paid_method ? 'שולם ב' + (o.paid_method === 'bit' ? 'ביט' : 'מזומן') + (o.served_at ? ' · הוגש' : '') : 'רוצה לשלם ב' + (want === 'bit' ? 'ביט' : 'מזומן');
+    return `<div class="o${o.paid_method && !o.served_at ? ' paid' : ''}${o.served_at || o.cancelled_at ? ' dim' : ''}"><b>#${o.number}</b> · ${o.total} ₪ · <span class="note">${st} · ${time(o.created_at)}</span><div class="t">${desc(o)}</div><div class="acts">${a}</div></div>`;
+  }
+  function ordersView() {
+    let list = filt === 'open' ? orders.filter(o => !o.cancelled_at && !o.served_at).reverse() : orders;
+    if (search) list = orders.filter(o => String(o.number).includes(search));
+    return `<div class="tabs"><button class="chip${filt === 'open' ? ' on' : ''}" data-f="open">פתוחות</button><button class="chip${filt === 'all' ? ' on' : ''}" data-f="all">כל ההזמנות</button>
+      <input id="q" inputmode="numeric" placeholder="חיפוש מספר" value="${esc(search)}" style="max-width:150px;min-height:40px;padding:6px 10px"></div>
+      <div class="ogrid">${list.map(oCard).join('')}</div>${list.length ? '' : `<p class="note">${search ? 'אין הזמנה עם המספר הזה' : 'אין הזמנות פתוחות'}</p>`}`;
+  }
+  const stepper = (attr, val) => `<div class="stk"><button class="x" data-${attr}="-1" aria-label="פחות">−</button><input type="number" inputmode="numeric" value="${val}" data-${attr}v="1"><button class="x" data-${attr}="1" aria-label="עוד">+</button></div>`;
+  function menuView() {
+    const cl = [...new Set(menu.map(m => m.cat))];
+    return `<datalist id="cl">${cl.map(c => `<option value="${esc(c)}">`).join('')}</datalist>` + cl.map(c => `<div class="sec">${esc(c)}</div>` + menu.filter(m => m.cat === c).map(m => `
+      <div class="card${m.hide ? ' off' : ''}" data-id="${esc(m.id)}"><div class="hd"><b>${esc(m.name)}</b>${m.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${m.hide ? 'מוסתר' : 'מוצג'}</span>
+        <button class="sw${m.hide ? '' : ' on'}" data-hide="1" role="switch" aria-checked="${!m.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-del="1" aria-label="מחיקה">×</button></div>
+      <div class="g"><label>שם<input data-f="name" value="${esc(m.name)}"></label><label>קטגוריה<input data-f="cat" list="cl" value="${esc(m.cat)}"></label>
+        <label>מחיר ₪<input data-f="price" type="number" inputmode="decimal" value="${m.price}"></label><label>עלות למנה ₪<input data-cost="1" type="number" inputmode="decimal" value="${priv.costs[m.id] || 0}"></label>
+        <label class="w">מלאי (מנות)${stepper('st', m.stock)}</label>
+        <label class="w" style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--txt)"><input type="checkbox" data-f="mix" ${m.mix ? 'checked' : ''} style="width:22px;height:22px;min-height:0"> מיקס: הלקוח בוחר מיקסר</label></div></div>`).join('')).join('') +
+      `<button class="big full" id="newi">+ משקה חדש</button><p class="note">שינוי נשמר מיד ומופיע אצל הלקוח. המלאי יורד לבד כשמסמנים "שולם".</p>`;
+  }
+  function mixView() {
+    return mixers.map(z => `<div class="card${z.hide ? ' off' : ''}" data-z="${esc(z.id)}"><div class="hd"><b>${esc(z.name)}</b>${z.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${z.hide ? 'מוסתר' : 'מוצג'}</span>
+      <button class="sw${z.hide ? '' : ' on'}" data-zh="1" role="switch" aria-checked="${!z.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-zd="1" aria-label="מחיקה">×</button></div>
+      <div class="g"><label>שם<input data-zf="name" value="${esc(z.name)}"></label><label>מלאי (מנות)${stepper('zs', z.stock)}</label></div></div>`).join('') +
+      `<button class="big full" id="newz">+ מיקסר חדש</button><p class="note">מיקסר חדש מופיע מיד בבחירה של כל המיקסים. כל כוס מיקס מורידה מנה אחת מהמיקסר.</p>`;
+  }
+  function calcView() {
+    const C = priv.calc, pd = paidOrders(), real = pd.reduce((s, o) => s + o.total, 0);
+    const realK = pd.reduce((s, o) => s + o.items.reduce((a, i) => a + (priv.costs[i.pid] || 0) * i.qty, 0), 0);
+    const v = menu.filter(m => !m.hide), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + (priv.costs[m.id] || 0), 0) / Math.max(v.length, 1);
+    const proj = C.mode !== 'real', rev = proj ? C.proj * avgP : real, cost = proj ? C.proj * avgK : realK;
+    const vat = rev * C.vat / (100 + C.vat), share = rev * C.share / 100, bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
+    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בר', bar, 'var(--blue)']];
+    return `<div class="card calc"><div style="display:flex;gap:6px;margin-bottom:12px"><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית</button><button class="chip${proj ? '' : ' on'}" data-cm="real">לפי ההזמנות עד עכשיו</button></div>
+      ${proj ? `<label>כמה משקאות יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label>` : `<p class="note">${pd.length} הזמנות ששולמו</p>`}
+      <div class="g" style="margin:10px 0 14px"><label>אחוז לשחר<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div>
+      ${L.map(([n, x, c]) => `<div style="display:flex;justify-content:space-between"><span>${n}</span><b>${ils(x)}</b></div><div class="hb"><i style="width:${Math.max(0, x / mx * 100)}%;background:${c}"></i></div>`).join('')}
+      <div class="g" style="text-align:center;margin-top:6px"><div><div class="note">לשחר אחרי עובדים</div><div class="big2" style="color:${me < 0 ? 'var(--bad)' : 'var(--ok)'}">${ils(me)}</div></div><div><div class="note">למנדו בר</div><div class="big2" style="color:var(--blue)">${ils(bar)}</div></div></div>
+      <p class="note">מע״מ כלול במחיר. העלויות למנה הן הערכה, ואפשר לשנות אותן בתפריט. הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
+  }
+  function stats() {
+    const pd = paidOrders(), per = {};
+    pd.forEach(o => o.items.forEach(i => { per[i.name] = per[i.name] || { q: 0, r: 0 }; per[i.name].q += i.qty; per[i.name].r += i.qty * i.price; }));
+    const s = f => pd.filter(f).reduce((a, o) => a + o.total, 0);
+    return { pd, per, cash: s(o => o.paid_method === 'cash'), bit: s(o => o.paid_method === 'bit'), pend: orders.filter(o => !o.paid_method && !o.cancelled_at) };
+  }
+  function sumView() {
+    const s = stats(), rows = Object.entries(s.per).sort((a, b) => b[1].r - a[1].r);
+    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
+      <button class="big full" id="csv" style="margin:0 0 10px">ייצוא CSV של כל ההזמנות</button>
+      <div class="card"><table><tr><th>משקה</th><th>כמות</th><th>הכנסה</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${ils(v.r)}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין מכירות</td></tr>'}</table></div>`;
+  }
+  function setView() {
+    const url = location.origin + location.pathname.replace(/bar(\.html)?$/, '');
+    return `<div class="card"><b style="color:var(--ink)">מספר ביט לתשלום</b><input id="bitn" value="${esc(settings.bit_phone || '')}" inputmode="tel" dir="ltr" placeholder="05X-XXXXXXX" style="margin-top:8px">
+      <b style="color:var(--ink);display:block;margin-top:12px">קישור ביט (מתוך ה-QR של ביט)</b><input id="bitl" value="${esc(settings.bit_link || '')}" inputmode="url" dir="ltr" placeholder="https://www.bitpay.co.il/app/me/..." style="margin-top:8px">
+      <p class="note">בלי מספר ובלי קישור, כפתור הביט לא מוצג ללקוח. עם קישור, כפתור הביט פותח את ביט ישר על התשלום לבר והסכום מועתק ללקוח (בקישור ביט אין דרך מתועדת למלא סכום מראש).</p></div>
+      <div class="card"><b style="color:var(--ink)">החלפת PIN</b><div style="display:flex;gap:8px;margin-top:8px"><input id="np" type="password" inputmode="numeric" placeholder="PIN חדש (4–8 ספרות)"><button class="big" id="newpin" style="flex:none">החלפה</button></div></div>
+      <div class="card"><b style="color:var(--ink)">קישור ללקוחות (ל-QR)</b><div style="display:flex;gap:8px;margin-top:8px"><input readonly dir="ltr" value="${esc(url)}"><button class="big ghost" data-copyurl="${esc(url)}" style="flex:none">העתקה</button></div></div>
+      <div class="card" style="display:flex;align-items:center;gap:10px"><b style="flex:1;color:var(--ink)">צליל בהזמנה חדשה</b><button class="sw${sound ? ' on' : ''}" id="snd" role="switch" aria-checked="${sound}" aria-label="צליל"></button></div>
+      <div class="card"><b style="color:var(--ink)">איפוס הזמנות</b><p class="note">מוחק את כל ההזמנות ומתחיל מספור מ-101. לניקוי בדיקות לפני האירוע. המלאי לא משתנה.</p><button class="big ghost full" id="reset" style="color:var(--bad)">מחיקת כל ההזמנות</button></div>
+      <p class="note">מצב: ${DB.mode === 'local' ? 'מקומי (בדיקה, הנתונים רק בדפדפן הזה)' : 'Supabase (חי)'}</p><button class="big ghost full" id="logout">יציאה</button>`;
+  }
+  function render() {
+    const T = [['o', 'הזמנות'], ['m', 'תפריט ומלאי'], ['x', 'מיקסרים'], ['p', 'מחשבון רווח'], ['r', 'סיכום'], ['g', 'ביט והגדרות']];
+    const open = orders.filter(o => !o.cancelled_at && !o.served_at).length, inn = paidOrders().reduce((a, o) => a + o.total, 0);
+    const low = menu.filter(m => !m.hide && m.stock <= 5).length + mixers.filter(z => !z.hide && z.stock <= 5).length;
+    const focusQ = document.activeElement && document.activeElement.id === 'q';
+    $('#view').innerHTML = `<div class="topbar"><button class="oc ${settings.is_open ? 'open' : 'shut'}" id="toggle">${settings.is_open ? '● פתוח להזמנות' : '● סגור להזמנות'}</button></div>
+      ${defaultPin ? '<div class="warn">ה-PIN עדיין ברירת המחדל. להחליף בלשונית "ביט והגדרות".</div>' : ''}
+      ${!settings.bit_phone && !settings.bit_link ? '<div class="warn">עוד לא הוזן ביט: הלקוחות יכולים לשלם רק במזומן.</div>' : ''}
+      <div class="stats"><div><b>${open}</b><span>הזמנות פתוחות</span></div><div><b>${ils(inn)}</b><span>נכנס עד עכשיו</span></div><div><b style="color:${low ? 'var(--bad)' : 'var(--ok)'}">${low}</b><span>כמעט נגמרים</span></div></div>
+      <div class="tabs">${T.map(t => `<button class="chip${t[0] === tab ? ' on' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>
+      ${tab === 'o' ? ordersView() : tab === 'm' ? menuView() : tab === 'x' ? mixView() : tab === 'p' ? calcView() : tab === 'r' ? sumView() : setView()}`;
+    if (focusQ) { const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  }
+
+  function csv() {
+    const L = { cash: 'מזומן', bit: 'ביט' }, s = stats();
+    const rows = [['מספר', 'זמן הזמנה', 'משקאות', 'סכום', 'ביקש לשלם', 'שולם ב', 'זמן תשלום', 'הוגש', 'בוטל']];
+    orders.slice().reverse().forEach(o => rows.push([o.number, new Date(o.created_at).toLocaleString('he-IL'), o.items.map(i => i.qty + '× ' + i.name).join('; '), o.total,
+      L[o.requested_method] || '', L[o.paid_method] || '', time(o.paid_at), o.served_at ? 'כן' : '', o.cancelled_at ? 'כן' : '']));
+    rows.push([], ['סה״כ', '', '', s.cash + s.bit], ['מזומן', '', '', s.cash], ['ביט', '', '', s.bit]);
+    const text = '﻿' + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'mendo-bar-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+  }
+
+  const saveP = m => act(() => DB.bar.saveProduct(pin, m), 'נשמר');
+  const saveZ = z => act(() => DB.bar.saveMixer(pin, z), 'נשמר');
+  const savePriv = () => DB.bar.savePrivate(pin, priv).catch(e => toast(e.message, true));
+
+  document.addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+    if (d.k) {
+      if (d.k === 'del') typed = typed.slice(0, -1); else if (d.k === 'ok') { if (typed) tryPin(typed); return; } else if (typed.length < 8) typed += d.k;
+      pinView(); return;
+    }
+    const mt = t.closest('[data-id]'), m = mt && menu.find(x => x.id === mt.dataset.id);
+    const zt = t.closest('[data-z]'), z = zt && mixers.find(x => x.id === zt.dataset.z);
+    if (d.t) { tab = d.t; render(); scrollTo(0, 0); }
+    else if (d.f) { filt = d.f; search = ''; render(); }
+    else if (t.id === 'toggle') { if (settings.is_open && !confirm('לסגור את הבר להזמנות חדשות?')) return; act(() => DB.bar.updateSettings(pin, { is_open: !settings.is_open })); }
+    else if (d.paid != null) act(() => DB.bar.setPaid(pin, d.id, d.paid || null));
+    else if (d.srv) act(() => DB.bar.setServed(pin, d.id, d.srv === '1'));
+    else if (d.cx) { if (confirm('לבטל את ההזמנה?')) act(() => DB.bar.cancel(pin, d.cx, true)); }
+    else if (d.uncx) act(() => DB.bar.cancel(pin, d.uncx, false));
+    else if (d.st && m) saveP({ ...m, stock: Math.max(0, m.stock + +d.st) });
+    else if (d.hide && m) saveP({ ...m, hide: !m.hide });
+    else if (d.del && m) { if (confirm('למחוק את ' + m.name + '?')) act(() => DB.bar.deleteProduct(pin, m.id), 'נמחק'); }
+    else if (d.zs && z) saveZ({ ...z, stock: Math.max(0, z.stock + +d.zs) });
+    else if (d.zh && z) saveZ({ ...z, hide: !z.hide });
+    else if (d.zd && z) { if (confirm('למחוק את ' + z.name + '?')) act(() => DB.bar.deleteMixer(pin, z.id), 'נמחק'); }
+    else if (t.id === 'newi') act(() => DB.bar.saveProduct(pin, { id: 'u' + Date.now().toString(36), name: 'משקה חדש', cat: 'אחר', price: 20, stock: 20, mix: false, hide: true, sort: menu.length + 1 }), 'נוסף (מוסתר עד שמפעילים)');
+    else if (t.id === 'newz') act(() => DB.bar.saveMixer(pin, { id: 'z' + Date.now().toString(36), name: 'מיקסר חדש', stock: 30, hide: true, sort: mixers.length + 1 }), 'נוסף (מוסתר עד שמפעילים)');
+    else if (d.cm) { priv.calc.mode = d.cm; savePriv(); render(); }
+    else if (t.id === 'csv') csv();
+    else if (t.id === 'newpin') { const np = $('#np').value.trim(); act(async () => { await DB.bar.changePin(pin, np); pin = np; localStorage.setItem('mendo_pin', np); defaultPin = false; }, 'ה-PIN הוחלף'); }
+    else if (d.copyurl) U.copy(d.copyurl).then(() => toast('הועתק'));
+    else if (t.id === 'snd') { sound = !sound; localStorage.setItem('mendo_sound', sound ? '1' : '0'); if (sound) beep(); render(); }
+    else if (t.id === 'reset') { if (confirm('למחוק את כל ההזמנות? אי אפשר לשחזר.') && confirm('בטוח? זה מוחק גם את נתוני הסיכום.')) act(() => DB.bar.resetOrders(pin), 'ההזמנות נמחקו'); }
+    else if (t.id === 'logout') { localStorage.removeItem('mendo_pin'); location.reload(); }
+  });
+  document.addEventListener('input', e => {
+    const s = e.target;
+    if (s.id === 'q') { search = s.value.replace(/\D/g, ''); render(); }
+    if (s.type === 'range' && s.dataset.cc) { priv.calc.proj = +s.value; const b = s.parentElement.querySelector('b'); if (b) b.textContent = s.value; }
+  });
+  document.addEventListener('change', e => {
+    const s = e.target, d = s.dataset;
+    const mt = s.closest('[data-id]'), m = mt && menu.find(x => x.id === mt.dataset.id), zt = s.closest('[data-z]'), z = zt && mixers.find(x => x.id === zt.dataset.z);
+    if (d.f && m) { const v = d.f === 'mix' ? s.checked : d.f === 'price' ? Math.max(0, parseFloat(s.value) || 0) : (s.value.trim() || m[d.f]); saveP({ ...m, [d.f]: v }); }
+    else if (d.cost && m) { priv.costs[m.id] = Math.max(0, parseFloat(s.value) || 0); savePriv().then(() => toast('נשמר')); }
+    else if (d.stv && m) saveP({ ...m, stock: Math.max(0, parseInt(s.value, 10) || 0) });
+    else if (d.zf && z) saveZ({ ...z, name: s.value.trim() || z.name });
+    else if (d.zsv && z) saveZ({ ...z, stock: Math.max(0, parseInt(s.value, 10) || 0) });
+    else if (d.cc) { priv.calc[d.cc] = +s.value || 0; savePriv(); render(); }
+    else if (s.id === 'bitn' || s.id === 'bitl') act(() => DB.bar.updateSettings(pin, { bit_phone: $('#bitn').value.trim(), bit_link: $('#bitl').value.trim() }), 'נשמר');
+  });
+  document.addEventListener('keydown', e => {
+    if (pin || !/^[0-9]$|^Backspace$|^Enter$/.test(e.key)) return;
+    if (e.key === 'Enter') { if (typed) tryPin(typed); return; }
+    typed = e.key === 'Backspace' ? typed.slice(0, -1) : (typed + e.key).slice(0, 8); pinView();
+  });
+
+  let started = false;
+  async function start() {
+    if (started) return refresh(); started = true;
+    DB.subscribe(() => refresh(), { allOrders: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    setInterval(refresh, 30000); // גיבוי אם חיבור הזמן-אמת נפל
+    await refresh();
+  }
+  U.initTheme($('#thb'));
+  if (pin) tryPin(pin); else pinView();
+})();
