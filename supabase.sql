@@ -7,9 +7,9 @@ create table if not exists products (
   id text primary key, name text not null, cat text not null default 'אחר',
   price numeric not null check (price >= 0), stock int not null default 0 check (stock >= 0),
   mix boolean not null default false, hide boolean not null default false, sort int not null default 0);
-alter table products add column if not exists cup text check (cup in ('shot','cold','hot'));
--- כוסות חד״פ: מלאי ציבורי, עלות ליחידה פרטית ב-secrets.data.cupCosts
-create table if not exists cups (id text primary key check (id in ('shot','cold','hot')), name text not null,
+alter table products add column if not exists cup text check (cup in ('shot','cold','hot','bowl_s','bowl_l'));
+-- כוסות וקערות חד״פ (bowl_s קטנה, bowl_l גדולה): מלאי ציבורי, עלות ליחידה פרטית ב-secrets.data.cupCosts
+create table if not exists cups (id text primary key check (id in ('shot','cold','hot','bowl_s','bowl_l')), name text not null,
   stock int not null default 0 check (stock >= 0), sort int not null default 0);
 create table if not exists mixers (
   id text primary key, name text not null, stock int not null default 0 check (stock >= 0),
@@ -55,13 +55,16 @@ on conflict (id) do nothing;
 insert into mixers (id, name, stock, sort) values
   ('z0','קולה',60,0), ('z1','זירו',60,1), ('z2','סודה',60,2), ('z3','טוניק',60,3), ('z4','מיץ תפוזים',60,4), ('z5','מיץ אשכוליות',60,5)
 on conflict (id) do nothing;
-insert into cups (id, name, stock, sort) values ('shot','צ׳ייסר',0,1), ('cold','קר',0,2), ('hot','חם',0,3) on conflict (id) do nothing;
+insert into cups (id, name, stock, sort) values ('shot','צ׳ייסר',0,1), ('cold','קר',0,2), ('hot','חם',0,3),
+  ('bowl_s','קערה קטנה',0,4), ('bowl_l','קערה גדולה',0,5) on conflict (id) do nothing;
 update products set cup = 'cold' where id in ('gs','mk','sg','mv','mg','ma','mj','mc') and cup is null;
 update products set cup = 'shot' where id in ('cv','cg','ca') and cup is null;
--- מנצ׳יז: עלות ומלאי 0 עד שממלאים בניהול, בלי כוס ובלי מיקסר
+-- מנצ׳יז: עלות ומלאי 0 עד שממלאים בניהול, בקערה חד״פ, בלי מיקסר
 insert into products (id, name, cat, price, stock, mix, sort) values
   ('nn','נאצ׳וס','מנצ׳יז',10,0,false,12), ('np','פיצוחי מנצ׳יז','מנצ׳יז',8,0,false,13)
 on conflict (id) do nothing;
+update products set cup = 'bowl_l' where id = 'nn' and cup is null;
+update products set cup = 'bowl_s' where id = 'np' and cup is null;
 
 -- ---------- עזרים פנימיים ----------
 create or replace function _pin_ok(p_pin text) returns boolean language plpgsql security definer set search_path = public as $$

@@ -5,7 +5,8 @@
   let pin = localStorage.getItem('mendo_pin') || '', defaultPin = false, typed = '';
   let tab = 'o', filt = 'open', search = '', sound = localStorage.getItem('mendo_sound') !== '0';
   let menu = [], mixers = [], cups = [], settings = {}, orders = [], priv = { costs: {}, cupCosts: {}, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } }, known = null;
-  const CUP = { shot: 'צ׳ייסר', cold: 'קר', hot: 'חם' };
+  const CUP = { shot: 'כוס צ׳ייסר', cold: 'כוס קר', hot: 'כוס חם', bowl_s: 'קערה קטנה', bowl_l: 'קערה גדולה' };
+  const isBowl = id => /^bowl/.test(id || '');
   const fill = v => !(v > 0) ? ' <span style="color:var(--acc);font-weight:700">· למלא</span>' : '';
   // עלות כוס למשקה: לפי הכוס ששמורה בהזמנה, ואם אין (הזמנה ישנה) לפי הכוס של המשקה היום
   const cupOf = (pid, it) => it && 'cup' in it ? it.cup : ((menu.find(m => m.id === pid) || {}).cup || null);
@@ -76,16 +77,16 @@
   const stepper = (attr, val) => `<div class="stk"><button class="x" data-${attr}="-1" aria-label="פחות">−</button><input type="number" inputmode="numeric" value="${val}" data-${attr}v="1"><button class="x" data-${attr}="1" aria-label="עוד">+</button></div>`;
   function menuView() {
     const cl = [...new Set(menu.map(m => m.cat))];
-    const cupCard = `<div class="sec">כוסות חד״פ</div>` + cups.map(c => `<div class="card" data-cup="${esc(c.id)}"><div class="hd"><b>כוס ${esc(c.name)}</b><span class="note">${menu.filter(m => m.cup === c.id).length} משקאות</span></div>
-      <div class="g"><label>עלות ליחידה ₪${fill(priv.cupCosts[c.id])}<input data-cupc="1" type="number" inputmode="decimal" step="0.1" value="${priv.cupCosts[c.id] || 0}"></label><label>מלאי (כוסות)${fill(c.stock)}${stepper('cs', c.stock)}</label></div></div>`).join('') +
-      `<p class="note">כל משקה שנמכר מוסיף לעלות את הכוס שלו ומוריד כוס אחת מהמלאי. מלאי כוסות לא חוסם הזמנות.</p>`;
+    const cupCard = `<div class="sec">כוסות וקערות חד״פ</div>` + cups.map(c => `<div class="card" data-cup="${esc(c.id)}"><div class="hd"><b>${esc(CUP[c.id] || c.name)}</b><span class="note">${menu.filter(m => m.cup === c.id).length} ${isBowl(c.id) ? 'פריטים' : 'משקאות'}</span></div>
+      <div class="g"><label>עלות ליחידה ₪${fill(priv.cupCosts[c.id])}<input data-cupc="1" type="number" inputmode="decimal" step="0.1" value="${priv.cupCosts[c.id] || 0}"></label><label>מלאי (${isBowl(c.id) ? 'קערות' : 'כוסות'})${fill(c.stock)}${stepper('cs', c.stock)}</label></div></div>`).join('') +
+      `<p class="note">כל משקה או מנצ׳יז שנמכר מוסיף לעלות את הכוס או הקערה שלו ומוריד אחת מהמלאי כשמסמנים שולם. מלאי כוסות וקערות לא חוסם הזמנות.</p>`;
     return cupCard + `<datalist id="cl">${cl.map(c => `<option value="${esc(c)}">`).join('')}</datalist>` + cl.map(c => `<div class="sec">${esc(c)}</div>` + menu.filter(m => m.cat === c).map(m => `
       <div class="card${m.hide ? ' off' : ''}" data-id="${esc(m.id)}"><div class="hd"><b>${esc(m.name)}</b>${m.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${m.hide ? 'מוסתר' : 'מוצג'}</span>
         <button class="sw${m.hide ? '' : ' on'}" data-hide="1" role="switch" aria-checked="${!m.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-del="1" aria-label="מחיקה">×</button></div>
       <div class="g"><label>שם<input data-f="name" value="${esc(m.name)}"></label><label>קטגוריה<input data-f="cat" list="cl" value="${esc(m.cat)}"></label>
         <label>מחיר ₪<input data-f="price" type="number" inputmode="decimal" value="${m.price}"></label><label>עלות למנה ₪${fill(priv.costs[m.id])}<input data-cost="1" type="number" inputmode="decimal" value="${priv.costs[m.id] || 0}"></label>
         <label>מלאי (מנות)${fill(m.stock)}${stepper('st', m.stock)}</label>
-        <label>כוס חד״פ<select data-f="cup">${[['', 'בלי כוס'], ...Object.entries(CUP)].map(([k, n]) => `<option value="${k}"${(m.cup || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>${isBowl(m.cup) || m.cat === 'מנצ׳יז' ? 'קערה חד״פ' : 'כוס חד״פ'}<select data-f="cup">${[['', 'בלי כוס או קערה'], ...Object.entries(CUP)].map(([k, n]) => `<option value="${k}"${(m.cup || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="w" style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--txt)"><input type="checkbox" data-f="mix" ${m.mix ? 'checked' : ''} style="width:22px;height:22px;min-height:0"> מיקס: הלקוח בוחר מיקסר</label></div></div>`).join('')).join('') +
       `<button class="big full" id="newi">+ משקה חדש</button><p class="note">שינוי נשמר מיד ומופיע אצל הלקוח. המלאי יורד לבד כשמסמנים "שולם".</p>`;
   }
@@ -101,13 +102,13 @@
     const v = menu.filter(m => !m.hide), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + (priv.costs[m.id] || 0) + cupCost(m.cup), 0) / Math.max(v.length, 1);
     const proj = C.mode !== 'real', rev = proj ? C.proj * avgP : real, cost = proj ? C.proj * avgK : realK;
     const vat = rev * C.vat / (100 + C.vat), share = rev * C.share / 100, bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
-    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות וכוסות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בר', bar, 'var(--blue)']];
+    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בר', bar, 'var(--blue)']];
     return `<div class="card calc"><div style="display:flex;gap:6px;margin-bottom:12px"><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית</button><button class="chip${proj ? '' : ' on'}" data-cm="real">לפי ההזמנות עד עכשיו</button></div>
       ${proj ? `<label>כמה משקאות יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label>` : `<p class="note">${pd.length} הזמנות ששולמו</p>`}
       <div class="g" style="margin:10px 0 14px"><label>אחוז לשחר<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div>
       ${L.map(([n, x, c]) => `<div style="display:flex;justify-content:space-between"><span>${n}</span><b>${ils(x)}</b></div><div class="hb"><i style="width:${Math.max(0, x / mx * 100)}%;background:${c}"></i></div>`).join('')}
       <div class="g" style="text-align:center;margin-top:6px"><div><div class="note">לשחר אחרי עובדים</div><div class="big2" style="color:${me < 0 ? 'var(--bad)' : 'var(--ok)'}">${ils(me)}</div></div><div><div class="note">למנדו בר</div><div class="big2" style="color:var(--blue)">${ils(bar)}</div></div></div>
-      <p class="note">מע״מ כלול במחיר. העלויות למנה ולכוס הן הערכה, ואפשר לשנות אותן ב"תפריט ומלאי". הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
+      <p class="note">מע״מ כלול במחיר. העלויות למנה, לכוס ולקערה הן הערכה, ואפשר לשנות אותן ב"תפריט ומלאי". הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
   }
   function stats() {
     const pd = paidOrders(), per = {};
@@ -117,7 +118,8 @@
   }
   function sumView() {
     const s = stats(), rows = Object.entries(s.per).sort((a, b) => b[1].r - a[1].r);
-    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
+    const disp = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + cupCost(cupOf(i.pid, i)) * i.qty, 0), 0);
+    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
       <button class="big full" id="csv" style="margin:0 0 10px">ייצוא CSV של כל ההזמנות</button>
       <div class="card"><table><tr><th>משקה</th><th>כמות</th><th>הכנסה</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${ils(v.r)}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין מכירות</td></tr>'}</table></div>`;
   }

@@ -8,9 +8,10 @@
     P('mv', 'וודקה', 'מיקסים', 30, 50, 1, 4, 'cold'), P('mg', 'ג׳ין', 'מיקסים', 30, 33, 1, 5, 'cold'), P('ma', 'ערק', 'מיקסים', 30, 45, 1, 6, 'cold'),
     P('mj', 'ג׳ים בים', 'מיקסים', 30, 33, 1, 7, 'cold'), P('mc', 'קמפרי', 'מיקסים', 30, 11, 1, 8, 'cold'),
     P('cv', 'צ׳ייסר וודקה', 'צ׳ייסרים', 12, 30, 0, 9, 'shot'), P('cg', 'צ׳ייסר ג׳ין', 'צ׳ייסרים', 12, 20, 0, 10, 'shot'), P('ca', 'צ׳ייסר ערק', 'צ׳ייסרים', 12, 30, 0, 11, 'shot'),
-    P('nn', 'נאצ׳וס', 'מנצ׳יז', 10, 0, 0, 12), P('np', 'פיצוחי מנצ׳יז', 'מנצ׳יז', 8, 0, 0, 13)
+    P('nn', 'נאצ׳וס', 'מנצ׳יז', 10, 0, 0, 12, 'bowl_l'), P('np', 'פיצוחי מנצ׳יז', 'מנצ׳יז', 8, 0, 0, 13, 'bowl_s')
   ];
-  const SEED_C = [{ id: 'shot', name: 'צ׳ייסר', stock: 0, sort: 1 }, { id: 'cold', name: 'קר', stock: 0, sort: 2 }, { id: 'hot', name: 'חם', stock: 0, sort: 3 }];
+  const SEED_C = [{ id: 'shot', name: 'צ׳ייסר', stock: 0, sort: 1 }, { id: 'cold', name: 'קר', stock: 0, sort: 2 }, { id: 'hot', name: 'חם', stock: 0, sort: 3 },
+    { id: 'bowl_s', name: 'קערה קטנה', stock: 0, sort: 4 }, { id: 'bowl_l', name: 'קערה גדולה', stock: 0, sort: 5 }];
   const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'מיץ אשכוליות'].map((name, i) => ({ id: 'z' + i, name, stock: 60, hide: false, sort: i }));
   const SEED_PRIV = { costs: { gs: 6, mk: 9, sg: 7, mv: 8, mg: 9, ma: 7, mj: 10, mc: 9, cv: 2, cg: 3, ca: 2 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
   const MSG = {
@@ -37,6 +38,7 @@
       let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (!d) { d = { products: clone(SEED_P), mixers: clone(SEED_Z), settings: { is_open: true, bit_phone: '', bit_link: '' }, priv: clone(SEED_PRIV), pin: DEFAULT_PIN, orders: [], seq: 100, fails: [] }; save(d); }
       if (!d.cups) d.cups = clone(SEED_C);
+      SEED_C.forEach(c => { if (!d.cups.some(x => x.id === c.id)) d.cups.push(clone(c)); });
       return d;
     }
     function save(d, notify) { localStorage.setItem(KEY, JSON.stringify(d)); if (notify) { emit(); bc && bc.postMessage(1); } }
