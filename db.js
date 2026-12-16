@@ -2,13 +2,15 @@
 (function () {
   const C = window.BAR_CONFIG || {};
   const DEFAULT_PIN = '1912';
-  const P = (id, name, cat, price, stock, mix, sort) => ({ id, name, cat, price, stock, mix: !!mix, hide: false, sort });
+  const P = (id, name, cat, price, stock, mix, sort, cup) => ({ id, name, cat, price, stock, mix: !!mix, hide: false, sort, cup: cup || null });
   const SEED_P = [
-    P('gs', 'גולדסטאר', 'בירות', 18, 72, 0, 1), P('mk', 'מלכה', 'בירות', 22, 48, 0, 2), P('sg', 'סנגריה מלבק', 'סנגריה', 26, 40, 0, 3),
-    P('mv', 'וודקה', 'מיקסים', 30, 50, 1, 4), P('mg', 'ג׳ין', 'מיקסים', 30, 33, 1, 5), P('ma', 'ערק', 'מיקסים', 30, 45, 1, 6),
-    P('mj', 'ג׳ים בים', 'מיקסים', 30, 33, 1, 7), P('mc', 'קמפרי', 'מיקסים', 30, 11, 1, 8),
-    P('cv', 'צ׳ייסר וודקה', 'צ׳ייסרים', 12, 30, 0, 9), P('cg', 'צ׳ייסר ג׳ין', 'צ׳ייסרים', 12, 20, 0, 10), P('ca', 'צ׳ייסר ערק', 'צ׳ייסרים', 12, 30, 0, 11)
+    P('gs', 'גולדסטאר', 'בירות', 18, 72, 0, 1, 'cold'), P('mk', 'מלכה', 'בירות', 22, 48, 0, 2, 'cold'), P('sg', 'סנגריה מלבק', 'סנגריה', 26, 40, 0, 3, 'cold'),
+    P('mv', 'וודקה', 'מיקסים', 30, 50, 1, 4, 'cold'), P('mg', 'ג׳ין', 'מיקסים', 30, 33, 1, 5, 'cold'), P('ma', 'ערק', 'מיקסים', 30, 45, 1, 6, 'cold'),
+    P('mj', 'ג׳ים בים', 'מיקסים', 30, 33, 1, 7, 'cold'), P('mc', 'קמפרי', 'מיקסים', 30, 11, 1, 8, 'cold'),
+    P('cv', 'צ׳ייסר וודקה', 'צ׳ייסרים', 12, 30, 0, 9, 'shot'), P('cg', 'צ׳ייסר ג׳ין', 'צ׳ייסרים', 12, 20, 0, 10, 'shot'), P('ca', 'צ׳ייסר ערק', 'צ׳ייסרים', 12, 30, 0, 11, 'shot'),
+    P('nn', 'נאצ׳וס', 'מנצ׳יז', 10, 0, 0, 12), P('np', 'פיצוחי מנצ׳יז', 'מנצ׳יז', 8, 0, 0, 13)
   ];
+  const SEED_C = [{ id: 'shot', name: 'צ׳ייסר', stock: 0, sort: 1 }, { id: 'cold', name: 'קר', stock: 0, sort: 2 }, { id: 'hot', name: 'חם', stock: 0, sort: 3 }];
   const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'מיץ אשכוליות'].map((name, i) => ({ id: 'z' + i, name, stock: 60, hide: false, sort: i }));
   const SEED_PRIV = { costs: { gs: 6, mk: 9, sg: 7, mv: 8, mg: 9, ma: 7, mj: 10, mc: 9, cv: 2, cg: 3, ca: 2 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
   const MSG = {
@@ -34,6 +36,7 @@
     function read() {
       let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (!d) { d = { products: clone(SEED_P), mixers: clone(SEED_Z), settings: { is_open: true, bit_phone: '', bit_link: '' }, priv: clone(SEED_PRIV), pin: DEFAULT_PIN, orders: [], seq: 100, fails: [] }; save(d); }
+      if (!d.cups) d.cups = clone(SEED_C);
       return d;
     }
     function save(d, notify) { localStorage.setItem(KEY, JSON.stringify(d)); if (notify) { emit(); bc && bc.postMessage(1); } }
@@ -48,13 +51,14 @@
       o.items.forEach(it => {
         const p = d.products.find(x => x.id === it.pid); if (p) p.stock = Math.max(0, p.stock + sign * it.qty);
         const z = it.zid && d.mixers.find(x => x.id === it.zid); if (z) z.stock = Math.max(0, z.stock + sign * it.qty);
+        const c = it.cup && d.cups.find(x => x.id === it.cup); if (c) c.stock = Math.max(0, c.stock + sign * it.qty);
       });
     }
     const bar = fn => async (pin, ...a) => { const d = read(); pinOk(d, pin); const r = fn(d, ...a); save(d, true); return r || { ok: true }; };
     const ord = fn => bar((d, id, ...a) => { const o = d.orders.find(x => x.id === id); if (!o) fail('not_found'); fn(d, o, ...a); });
     return {
       mode: 'local',
-      async load() { const d = read(); return { products: sorted(d.products), mixers: sorted(d.mixers), settings: d.settings }; },
+      async load() { const d = read(); return { products: sorted(d.products), mixers: sorted(d.mixers), cups: sorted(d.cups), settings: d.settings }; },
       async listOrders() { return read().orders.slice().reverse(); },
       async getOrder(id) { return read().orders.find(o => o.id === id) || null; },
       async placeOrder(items, method) {
@@ -72,7 +76,7 @@
           needP[p.id] = (needP[p.id] || 0) + q; if (needP[p.id] > p.stock) throw mkErr({ error: 'sold_out', item: p.name, left: p.stock });
           if (z) { needZ[z.id] = (needZ[z.id] || 0) + q; if (needZ[z.id] > z.stock) throw mkErr({ error: 'sold_out', item: z.name, left: z.stock }); }
           total += q * p.price;
-          out.push({ pid: p.id, zid: z ? z.id : null, name: p.name + (z ? ' ' + z.name : ''), qty: q, price: p.price });
+          out.push({ pid: p.id, zid: z ? z.id : null, name: p.name + (z ? ' ' + z.name : ''), qty: q, price: p.price, cup: p.cup || null });
         }
         const o = { id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), number: ++d.seq, items: out, total,
           requested_method: method, paid_method: null, created_at: new Date().toISOString(), paid_at: null, served_at: null, cancelled_at: null };
@@ -94,7 +98,7 @@
         saveProduct: bar((d, p) => {
           if (!p.name || !(p.price >= 0) || !(p.stock >= 0)) fail('bad_input');
           const x = d.products.find(y => y.id === p.id);
-          const v = { id: p.id, name: p.name, cat: p.cat || 'אחר', price: p.price, stock: p.stock, mix: !!p.mix, hide: !!p.hide, sort: p.sort != null ? p.sort : d.products.length + 1 };
+          const v = { id: p.id, name: p.name, cat: p.cat || 'אחר', price: p.price, stock: p.stock, mix: !!p.mix, hide: !!p.hide, sort: p.sort != null ? p.sort : d.products.length + 1, cup: p.cup || null };
           x ? Object.assign(x, v) : d.products.push(v);
         }),
         deleteProduct: bar((d, id) => { d.products = d.products.filter(x => x.id !== id); }),
@@ -105,6 +109,7 @@
           x ? Object.assign(x, v) : d.mixers.push(v);
         }),
         deleteMixer: bar((d, id) => { d.mixers = d.mixers.filter(x => x.id !== id); }),
+        saveCup: bar((d, c) => { const x = d.cups.find(y => y.id === c.id); if (!x || !(c.stock >= 0)) fail('bad_input'); x.stock = c.stock; }),
         updateSettings: bar((d, s) => { Object.assign(d.settings, s); }),
         async getPrivate(pin) { const d = read(); pinOk(d, pin); return d.priv; },
         savePrivate: bar((d, v) => { d.priv = v; }),
@@ -122,9 +127,9 @@
     return {
       mode: 'supabase',
       async load() {
-        const [products, mixers, settings] = await Promise.all([q(sb.from('products').select('*').order('sort')), q(sb.from('mixers').select('*').order('sort')),
-          q(sb.from('settings').select('*').eq('id', 1).single())]);
-        return { products, mixers, settings };
+        const [products, mixers, settings, cups] = await Promise.all([q(sb.from('products').select('*').order('sort')), q(sb.from('mixers').select('*').order('sort')),
+          q(sb.from('settings').select('*').eq('id', 1).single()), q(sb.from('cups').select('*').order('sort')).catch(() => [])]);
+        return { products, mixers, settings, cups };
       },
       listOrders: () => q(sb.from('orders').select('*').order('created_at', { ascending: false }).limit(3000)),
       getOrder: id => q(sb.from('orders').select('*').eq('id', id).maybeSingle()),
@@ -132,7 +137,7 @@
       subscribe(cb, opts = {}) {
         let ch = sb.channel('c' + Math.random().toString(36).slice(2));
         const on = (table, filter) => { ch = ch.on('postgres_changes', Object.assign({ event: '*', schema: 'public', table }, filter ? { filter } : {}), () => cb(table)); };
-        on('products'); on('mixers'); on('settings');
+        on('products'); on('mixers'); on('settings'); on('cups');
         if (opts.allOrders) on('orders'); else if (opts.orderId) on('orders', 'id=eq.' + opts.orderId);
         ch.subscribe();
         return () => sb.removeChannel(ch);
@@ -146,6 +151,7 @@
         deleteProduct: (pin, id) => rpc('bar_delete_product', { p_pin: pin, p_id: id }),
         saveMixer: (pin, z) => rpc('bar_save_mixer', { p_pin: pin, z: z }),
         deleteMixer: (pin, id) => rpc('bar_delete_mixer', { p_pin: pin, p_id: id }),
+        saveCup: (pin, c) => rpc('bar_save_cup', { p_pin: pin, c: c }),
         updateSettings: (pin, s) => rpc('bar_update_settings', { p_pin: pin, s: s }),
         getPrivate: async pin => (await rpc('bar_get_private', { p_pin: pin })).data,
         savePrivate: (pin, v) => rpc('bar_save_private', { p_pin: pin, v: v }),

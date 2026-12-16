@@ -7,6 +7,10 @@ create table if not exists products (
   id text primary key, name text not null, cat text not null default 'אחר',
   price numeric not null check (price >= 0), stock int not null default 0 check (stock >= 0),
   mix boolean not null default false, hide boolean not null default false, sort int not null default 0);
+alter table products add column if not exists cup text check (cup in ('shot','cold','hot'));
+-- כוסות חד״פ: מלאי ציבורי, עלות ליחידה פרטית ב-secrets.data.cupCosts
+create table if not exists cups (id text primary key check (id in ('shot','cold','hot')), name text not null,
+  stock int not null default 0 check (stock >= 0), sort int not null default 0);
 create table if not exists mixers (
   id text primary key, name text not null, stock int not null default 0 check (stock >= 0),
   hide boolean not null default false, sort int not null default 0);
@@ -30,10 +34,12 @@ alter table settings enable row level security;
 alter table secrets enable row level security;
 alter table pin_fails enable row level security;
 alter table orders enable row level security;
+alter table cups enable row level security;
 drop policy if exists r on products; create policy r on products for select using (true);
 drop policy if exists r on mixers;   create policy r on mixers   for select using (true);
 drop policy if exists r on settings; create policy r on settings for select using (true);
 drop policy if exists r on orders;   create policy r on orders   for select using (true);
+drop policy if exists r on cups;     create policy r on cups     for select using (true);
 -- secrets / pin_fails: בלי מדיניות = אין גישה מבחוץ. עלויות ומחשבון רווח נשמרים ב-secrets.data.
 
 insert into settings (id) values (1) on conflict do nothing;
@@ -48,6 +54,13 @@ insert into products (id, name, cat, price, stock, mix, sort) values
 on conflict (id) do nothing;
 insert into mixers (id, name, stock, sort) values
   ('z0','קולה',60,0), ('z1','זירו',60,1), ('z2','סודה',60,2), ('z3','טוניק',60,3), ('z4','מיץ תפוזים',60,4), ('z5','מיץ אשכוליות',60,5)
+on conflict (id) do nothing;
+insert into cups (id, name, stock, sort) values ('shot','צ׳ייסר',0,1), ('cold','קר',0,2), ('hot','חם',0,3) on conflict (id) do nothing;
+update products set cup = 'cold' where id in ('gs','mk','sg','mv','mg','ma','mj','mc') and cup is null;
+update products set cup = 'shot' where id in ('cv','cg','ca') and cup is null;
+-- מנצ׳יז: עלות ומלאי 0 עד שממלאים בניהול, בלי כוס ובלי מיקסר
+insert into products (id, name, cat, price, stock, mix, sort) values
+  ('nn','נאצ׳וס','מנצ׳יז',10,0,false,12), ('np','פיצוחי מנצ׳יז','מנצ׳יז',8,0,false,13)
 on conflict (id) do nothing;
 
 -- ---------- עזרים פנימיים ----------
@@ -70,6 +83,8 @@ begin
     from (select x->>'pid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x group by 1) s where p.id = s.id;
   update mixers z set stock = greatest(z.stock + p_sign * s.q, 0)
     from (select x->>'zid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x where x->>'zid' is not null group by 1) s where z.id = s.id;
+  update cups c set stock = greatest(c.stock + p_sign * s.q, 0)
+    from (select x->>'cup' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x where coalesce(x->>'cup', '') <> '' group by 1) s where c.id = s.id;
 end $$;
 
 -- ---------- לקוח ----------
@@ -97,7 +112,7 @@ begin
       if (nZ->>z.id)::int > z.stock then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', z.name, 'left', z.stock); end if;
     end if;
     tot := tot + q * p.price;
-    outi := outi || jsonb_build_array(jsonb_build_object('pid', p.id, 'zid', z.id, 'name', p.name || coalesce(' ' || z.name, ''), 'qty', q, 'price', p.price));
+    outi := outi || jsonb_build_array(jsonb_build_object('pid', p.id, 'zid', z.id, 'name', p.name || coalesce(' ' || z.name, ''), 'qty', q, 'price', p.price, 'cup', p.cup));
   end loop;
   insert into orders (items, total, requested_method) values (outi, tot, p_method) returning * into o;
   return jsonb_build_object('ok', true, 'id', o.id, 'number', o.number, 'total', o.total);
@@ -146,11 +161,11 @@ begin
   if not _pin_ok(p_pin) then return _bad_pin(); end if;
   if coalesce(p->>'id', '') = '' or coalesce(p->>'name', '') = '' or (p->>'price')::numeric < 0 or (p->>'stock')::int < 0 then
     return '{"ok":false,"error":"bad_input"}'; end if;
-  insert into products (id, name, cat, price, stock, mix, hide, sort)
+  insert into products (id, name, cat, price, stock, mix, hide, sort, cup)
   values (p->>'id', left(p->>'name', 60), left(coalesce(nullif(p->>'cat', ''), 'אחר'), 40), (p->>'price')::numeric, (p->>'stock')::int,
-          coalesce((p->>'mix')::boolean, false), coalesce((p->>'hide')::boolean, false), coalesce((p->>'sort')::int, 0))
+          coalesce((p->>'mix')::boolean, false), coalesce((p->>'hide')::boolean, false), coalesce((p->>'sort')::int, 0), nullif(p->>'cup', ''))
   on conflict (id) do update set name = excluded.name, cat = excluded.cat, price = excluded.price, stock = excluded.stock,
-    mix = excluded.mix, hide = excluded.hide, sort = excluded.sort;
+    mix = excluded.mix, hide = excluded.hide, sort = excluded.sort, cup = excluded.cup;
   return '{"ok":true}';
 exception when others then return '{"ok":false,"error":"bad_input"}';
 end $$;
@@ -176,6 +191,16 @@ create or replace function bar_delete_mixer(p_pin text, p_id text) returns jsonb
 begin
   if not _pin_ok(p_pin) then return _bad_pin(); end if;
   delete from mixers where id = p_id; return '{"ok":true}';
+end $$;
+
+create or replace function bar_save_cup(p_pin text, c jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not _pin_ok(p_pin) then return _bad_pin(); end if;
+  if (c->>'stock')::int < 0 then return '{"ok":false,"error":"bad_input"}'; end if;
+  update cups set stock = (c->>'stock')::int where id = c->>'id';
+  if not found then return '{"ok":false,"error":"bad_input"}'; end if;
+  return '{"ok":true}';
+exception when others then return '{"ok":false,"error":"bad_input"}';
 end $$;
 
 create or replace function bar_update_settings(p_pin text, s jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
@@ -222,10 +247,10 @@ revoke execute on all functions in schema public from public, anon, authenticate
 grant execute on function place_order(jsonb, text), bar_check(text), bar_set_paid(text, uuid, text), bar_set_served(text, uuid, boolean),
   bar_cancel(text, uuid, boolean), bar_save_product(text, jsonb), bar_delete_product(text, text), bar_save_mixer(text, jsonb),
   bar_delete_mixer(text, text), bar_update_settings(text, jsonb), bar_get_private(text), bar_save_private(text, jsonb),
-  bar_change_pin(text, text), bar_reset_orders(text) to anon, authenticated;
+  bar_change_pin(text, text), bar_reset_orders(text), bar_save_cup(text, jsonb) to anon, authenticated;
 grant usage on schema public to anon, authenticated;
-grant select on products, mixers, settings, orders to anon, authenticated;
-revoke insert, update, delete on products, mixers, settings, orders, secrets, pin_fails from anon, authenticated;
+grant select on products, mixers, settings, orders, cups to anon, authenticated;
+revoke insert, update, delete on products, mixers, settings, orders, cups, secrets, pin_fails from anon, authenticated;
 revoke select on secrets, pin_fails from anon, authenticated;
 
 -- זמן אמת
@@ -233,3 +258,4 @@ do $$ begin alter publication supabase_realtime add table products; exception wh
 do $$ begin alter publication supabase_realtime add table mixers; exception when others then null; end $$;
 do $$ begin alter publication supabase_realtime add table settings; exception when others then null; end $$;
 do $$ begin alter publication supabase_realtime add table orders; exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime add table cups; exception when others then null; end $$;
