@@ -46,30 +46,30 @@ drop policy if exists r on cups;     create policy r on cups     for select usin
 
 insert into settings (id) values (1) on conflict do nothing;
 insert into secrets (id, pin, data) values (1, '1912',
-  '{"costs":{"gs":6,"mk":9,"sg":7,"mv":8,"mg":9,"ma":7,"mj":10,"mc":9,"cv":2,"cg":3,"ca":2},"calc":{"vat":18,"share":20,"staff":800,"proj":300,"mode":"proj"}}')
+  '{"costs":{"gs":5,"mk":9,"sg":5.4,"mv":4.4,"mg":6.9,"ma":5,"mj":9,"mc":8.1,"cv":2.7,"cg":2.7,"ca":2.7,"nn":3,"np":2.5},"cupCosts":{"shot":0.13,"cold":0.2,"bowl_s":0.3,"bowl_l":0.6},"mixCosts":{"z0":1,"z1":1,"z2":0.5,"z3":1,"z4":1.5},"calc":{"vat":18,"share":20,"staff":800,"proj":300,"mode":"proj"}}')
   on conflict do nothing;  -- PIN ברירת מחדל 1912: להחליף ממסך הניהול מיד
 insert into products (id, name, cat, price, stock, mix, sort) values
-  ('gs','גולדסטאר','בירות',18,72,false,1), ('mk','מלכה','בירות',22,48,false,2), ('sg','סנגריה מלבק','סנגריה',26,40,false,3),
-  ('mv','וודקה','מיקסים',30,50,true,4), ('mg','ג׳ין','מיקסים',30,33,true,5), ('ma','ערק','מיקסים',30,45,true,6),
+  ('gs','גולדסטאר','בירות',18,72,false,1), ('mk','מלכה','בירות',22,48,false,2), ('sg','סנגריה מלבק','סנגריה',26,50,false,3),
+  ('mv','וודקה','מיקסים',30,47,true,4), ('mg','ג׳ין','מיקסים',30,31,true,5), ('ma','ערק','מיקסים',30,44,true,6),
   ('mj','ג׳ים בים','מיקסים',30,33,true,7), ('mc','קמפרי','מיקסים',30,11,true,8),
-  ('cv','צ׳ייסר וודקה','צ׳ייסרים',12,30,false,9), ('cg','צ׳ייסר ג׳ין','צ׳ייסרים',12,20,false,10), ('ca','צ׳ייסר ערק','צ׳ייסרים',12,30,false,11)
+  ('cv','צ׳ייסר וודקה','צ׳ייסרים',12,60,false,9), ('cg','צ׳ייסר ג׳ין','צ׳ייסרים',12,60,false,10), ('ca','צ׳ייסר ערק','צ׳ייסרים',12,60,false,11)
 on conflict (id) do nothing;
 insert into mixers (id, name, stock, sort) values
-  ('z0','קולה',60,0), ('z1','זירו',60,1), ('z2','סודה',60,2), ('z3','טוניק',60,3), ('z4','מיץ תפוזים',60,4), ('z5','מיץ אשכוליות',60,5)
+  ('z0','קולה',40,0), ('z1','זירו',40,1), ('z2','סודה',40,2), ('z3','טוניק',40,3), ('z4','מיץ תפוזים',66,4), ('z5','מיץ אשכוליות',0,5)
 on conflict (id) do nothing;
-insert into cups (id, name, stock, sort) values ('shot','צ׳ייסר',0,1), ('cold','קר',0,2), ('hot','חם',0,3),
-  ('bowl_s','קערה קטנה',0,4), ('bowl_l','קערה גדולה',0,5) on conflict (id) do nothing;
+insert into cups (id, name, stock, sort) values ('shot','צ׳ייסר',60,1), ('cold','קר',400,2), ('hot','חם',0,3),
+  ('bowl_s','קערה קטנה',60,4), ('bowl_l','קערה גדולה',30,5) on conflict (id) do nothing;
 update products set cup = 'cold' where id in ('gs','mk','sg','mv','mg','ma','mj','mc') and cup is null;
 update products set cup = 'shot' where id in ('cv','cg','ca') and cup is null;
--- מנצ׳יז: עלות ומלאי 0 עד שממלאים בניהול, בקערה חד״פ, בלי מיקסר
+-- מנצ׳יז: בקערה חד״פ, בלי מיקסר
 insert into products (id, name, cat, price, stock, mix, sort) values
-  ('nn','נאצ׳וס','מנצ׳יז',10,0,false,12), ('np','פיצוחי מנצ׳יז','מנצ׳יז',8,0,false,13)
+  ('nn','נאצ׳וס','מנצ׳יז',10,30,false,12), ('np','פיצוחי מנצ׳יז','מנצ׳יז',8,30,false,13)
 on conflict (id) do nothing;
 update products set cup = 'bowl_l' where id = 'nn' and cup is null;
 update products set cup = 'bowl_s' where id = 'np' and cup is null;
--- שתייה קלה: שורה לכל מיקסר, מחיר 0 (אזל) עד שממלאים בניהול, כוס קרה
+-- שתייה קלה: שורה לכל מיקסר, 8 ₪, כוס קרה
 insert into products (id, name, cat, price, stock, mix, sort, cup, zsrc)
-  select 's_' || z.id, z.name, 'שתייה קלה', 0, 0, false, 20 + z.sort, 'cold', z.id from mixers z
+  select 's_' || z.id, z.name, 'שתייה קלה', 8, 0, false, 20 + z.sort, 'cold', z.id from mixers z
 on conflict (id) do nothing;
 
 -- ---------- עזרים פנימיים ----------

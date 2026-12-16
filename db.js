@@ -4,23 +4,23 @@
   const DEFAULT_PIN = '1912';
   const P = (id, name, cat, price, stock, mix, sort, cup) => ({ id, name, cat, price, stock, mix: !!mix, hide: false, sort, cup: cup || null });
   const SEED_P = [
-    P('gs', 'גולדסטאר', 'בירות', 18, 72, 0, 1, 'cold'), P('mk', 'מלכה', 'בירות', 22, 48, 0, 2, 'cold'), P('sg', 'סנגריה מלבק', 'סנגריה', 26, 40, 0, 3, 'cold'),
-    P('mv', 'וודקה', 'מיקסים', 30, 50, 1, 4, 'cold'), P('mg', 'ג׳ין', 'מיקסים', 30, 33, 1, 5, 'cold'), P('ma', 'ערק', 'מיקסים', 30, 45, 1, 6, 'cold'),
+    P('gs', 'גולדסטאר', 'בירות', 18, 72, 0, 1, 'cold'), P('mk', 'מלכה', 'בירות', 22, 48, 0, 2, 'cold'), P('sg', 'סנגריה מלבק', 'סנגריה', 26, 50, 0, 3, 'cold'),
+    P('mv', 'וודקה', 'מיקסים', 30, 47, 1, 4, 'cold'), P('mg', 'ג׳ין', 'מיקסים', 30, 31, 1, 5, 'cold'), P('ma', 'ערק', 'מיקסים', 30, 44, 1, 6, 'cold'),
     P('mj', 'ג׳ים בים', 'מיקסים', 30, 33, 1, 7, 'cold'), P('mc', 'קמפרי', 'מיקסים', 30, 11, 1, 8, 'cold'),
-    P('cv', 'צ׳ייסר וודקה', 'צ׳ייסרים', 12, 30, 0, 9, 'shot'), P('cg', 'צ׳ייסר ג׳ין', 'צ׳ייסרים', 12, 20, 0, 10, 'shot'), P('ca', 'צ׳ייסר ערק', 'צ׳ייסרים', 12, 30, 0, 11, 'shot'),
-    P('nn', 'נאצ׳וס', 'מנצ׳יז', 10, 0, 0, 12, 'bowl_l'), P('np', 'פיצוחי מנצ׳יז', 'מנצ׳יז', 8, 0, 0, 13, 'bowl_s')
+    P('cv', 'צ׳ייסר וודקה', 'צ׳ייסרים', 12, 60, 0, 9, 'shot'), P('cg', 'צ׳ייסר ג׳ין', 'צ׳ייסרים', 12, 60, 0, 10, 'shot'), P('ca', 'צ׳ייסר ערק', 'צ׳ייסרים', 12, 60, 0, 11, 'shot'),
+    P('nn', 'נאצ׳וס', 'מנצ׳יז', 10, 30, 0, 12, 'bowl_l'), P('np', 'פיצוחי מנצ׳יז', 'מנצ׳יז', 8, 30, 0, 13, 'bowl_s')
   ];
   // מלאי של שתייה קלה = מלאי המיקסר (0 אם אין מחיר, או שהמיקסר מוסתר או נמחק)
   const linkSoft = (products, mixers) => products.map(p => {
     if (!p.zsrc) return p; const z = mixers.find(x => x.id === p.zsrc);
     return Object.assign({}, p, { stock: p.price > 0 && z && !z.hide ? z.stock : 0 });
   });
-  const SEED_C = [{ id: 'shot', name: 'צ׳ייסר', stock: 0, sort: 1 }, { id: 'cold', name: 'קר', stock: 0, sort: 2 }, { id: 'hot', name: 'חם', stock: 0, sort: 3 },
-    { id: 'bowl_s', name: 'קערה קטנה', stock: 0, sort: 4 }, { id: 'bowl_l', name: 'קערה גדולה', stock: 0, sort: 5 }];
-  const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'מיץ אשכוליות'].map((name, i) => ({ id: 'z' + i, name, stock: 60, hide: false, sort: i }));
-  // שתייה קלה: שורה לכל מיקסר, מקושרת אליו (zsrc). מחיר 0 = אזל עד שממלאים
-  SEED_Z.forEach(z => SEED_P.push(Object.assign(P('s_' + z.id, z.name, 'שתייה קלה', 0, 0, 0, 20 + z.sort, 'cold'), { zsrc: z.id })));
-  const SEED_PRIV = { costs: { gs: 6, mk: 9, sg: 7, mv: 8, mg: 9, ma: 7, mj: 10, mc: 9, cv: 2, cg: 3, ca: 2 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
+  const SEED_C = [{ id: 'shot', name: 'צ׳ייסר', stock: 60, sort: 1 }, { id: 'cold', name: 'קר', stock: 400, sort: 2 }, { id: 'hot', name: 'חם', stock: 0, sort: 3 },
+    { id: 'bowl_s', name: 'קערה קטנה', stock: 60, sort: 4 }, { id: 'bowl_l', name: 'קערה גדולה', stock: 30, sort: 5 }];
+  const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'מיץ אשכוליות'].map((name, i) => ({ id: 'z' + i, name, stock: [40, 40, 40, 40, 66, 0][i], hide: false, sort: i }));
+  // שתייה קלה: שורה לכל מיקסר, מקושרת אליו (zsrc). מחיר 0 = אזל
+  SEED_Z.forEach(z => SEED_P.push(Object.assign(P('s_' + z.id, z.name, 'שתייה קלה', 8, 0, 0, 20 + z.sort, 'cold'), { zsrc: z.id })));
+  const SEED_PRIV = { costs: { gs: 5, mk: 9, sg: 5.4, mv: 4.4, mg: 6.9, ma: 5, mj: 9, mc: 8.1, cv: 2.7, cg: 2.7, ca: 2.7, nn: 3, np: 2.5 }, cupCosts: { shot: 0.13, cold: 0.2, bowl_s: 0.3, bowl_l: 0.6 }, mixCosts: { z0: 1, z1: 1, z2: 0.5, z3: 1, z4: 1.5 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
   const MSG = {
     closed: 'הבר סגור כרגע להזמנות', sold_out: 'לא נשאר מספיק במלאי', bad_pin: 'PIN שגוי', locked: 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות',
     bad_items: 'ההזמנה ריקה', bad_qty: 'כמות לא תקינה', bad_option: 'צריך לבחור מיקסר', unknown_product: 'משקה לא זמין',
