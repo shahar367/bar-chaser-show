@@ -223,6 +223,8 @@ grant execute on function place_order(jsonb, text), bar_check(text), bar_set_pai
   bar_cancel(text, uuid, boolean), bar_save_product(text, jsonb), bar_delete_product(text, text), bar_save_mixer(text, jsonb),
   bar_delete_mixer(text, text), bar_update_settings(text, jsonb), bar_get_private(text), bar_save_private(text, jsonb),
   bar_change_pin(text, text), bar_reset_orders(text) to anon, authenticated;
+grant usage on schema public to anon, authenticated;
+grant select on products, mixers, settings, orders to anon, authenticated;
 revoke insert, update, delete on products, mixers, settings, orders, secrets, pin_fails from anon, authenticated;
 revoke select on secrets, pin_fails from anon, authenticated;
 

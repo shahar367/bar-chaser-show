@@ -7,10 +7,10 @@ button{font-family:inherit;cursor:pointer;color:inherit}
 a{color:inherit}
 .wrap{max-width:560px;margin:auto;padding:0 16px 130px}
 .wide{max-width:1000px}
-.hero{position:relative;text-align:center;padding:22px 0 4px;background:radial-gradient(60% 70% at 50% 75%,rgba(255,176,32,.16),transparent 70%)}
+.hero{position:relative;text-align:center;padding:22px 0 4px}
 .hero h1{font-size:46px;line-height:1;margin:0;font-weight:900;color:var(--ink);letter-spacing:-.5px}
 .hero p{margin:6px 0 0;color:var(--mut);font-size:15px}
-.hero img{display:block;width:min(88vw,440px);height:auto;margin:14px auto 0;filter:drop-shadow(0 14px 22px rgba(0,0,0,.35))}
+.hero img{display:block;width:min(88vw,440px);height:auto;margin:14px auto 0}
 .hero.small{padding:14px 0 0;background:none}.hero.small img{display:none}.hero.small h1{font-size:30px}
 .thb{position:absolute;top:12px;left:0;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);display:grid;place-items:center}.thb svg{width:22px;height:22px}
 .hero.small .thb{top:10px}
@@ -61,8 +61,11 @@ button:focus-visible,.row:focus-visible,input:focus-visible{outline:2px solid va
 
 /* ניהול */
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.stats b{display:block;font-size:22px;color:var(--ink);line-height:1.2}.stats span{font-size:12px;color:var(--mut)}
-.tabs{display:flex;gap:6px;overflow-x:auto;margin:14px 0 10px;padding-bottom:4px}
-.tabs .chip{flex:none;font-size:14px;min-height:40px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:14px 0 10px;padding:4px 0;align-items:center}
+.tabs .chip{flex:none;font-size:14px;height:40px;min-height:0;display:inline-flex;align-items:center}
+.mtabs{position:sticky;top:0;z-index:5;background:var(--bg);margin:10px -16px;padding:10px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));overflow:visible}
+.mtabs .chip{justify-content:center;width:100%}
+.tabs input{height:40px;min-height:0}
 .topbar{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:10px}
 .oc{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:22px;font-weight:900;border:2px solid;background:none}
 .oc.open{color:var(--ok);border-color:var(--ok)}.oc.shut{color:var(--bad);border-color:var(--bad)}
