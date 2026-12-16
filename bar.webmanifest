@@ -1,0 +1,15 @@
+{
+  "name": "מנדו בא",
+  "short_name": "מנדו בא",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./bar.html",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#121214",
+  "theme_color": "#121214",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
