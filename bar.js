@@ -102,12 +102,12 @@
     const v = menu.filter(m => !m.hide), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + (priv.costs[m.id] || 0) + cupCost(m.cup), 0) / Math.max(v.length, 1);
     const proj = C.mode !== 'real', rev = proj ? C.proj * avgP : real, cost = proj ? C.proj * avgK : realK;
     const vat = rev * C.vat / (100 + C.vat), share = rev * C.share / 100, bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
-    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בר', bar, 'var(--blue)']];
+    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בא', bar, 'var(--blue)']];
     return `<div class="card calc"><div style="display:flex;gap:6px;margin-bottom:12px"><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית</button><button class="chip${proj ? '' : ' on'}" data-cm="real">לפי ההזמנות עד עכשיו</button></div>
       ${proj ? `<label>כמה משקאות יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label>` : `<p class="note">${pd.length} הזמנות ששולמו</p>`}
       <div class="g" style="margin:10px 0 14px"><label>אחוז לשחר<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div>
       ${L.map(([n, x, c]) => `<div style="display:flex;justify-content:space-between"><span>${n}</span><b>${ils(x)}</b></div><div class="hb"><i style="width:${Math.max(0, x / mx * 100)}%;background:${c}"></i></div>`).join('')}
-      <div class="g" style="text-align:center;margin-top:6px"><div><div class="note">לשחר אחרי עובדים</div><div class="big2" style="color:${me < 0 ? 'var(--bad)' : 'var(--ok)'}">${ils(me)}</div></div><div><div class="note">למנדו בר</div><div class="big2" style="color:var(--blue)">${ils(bar)}</div></div></div>
+      <div class="g" style="text-align:center;margin-top:6px"><div><div class="note">לשחר אחרי עובדים</div><div class="big2" style="color:${me < 0 ? 'var(--bad)' : 'var(--ok)'}">${ils(me)}</div></div><div><div class="note">למנדו בא</div><div class="big2" style="color:var(--blue)">${ils(bar)}</div></div></div>
       <p class="note">מע״מ כלול במחיר. העלויות למנה, לכוס ולקערה הן הערכה, ואפשר לשנות אותן ב"תפריט ומלאי". הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
   }
   function stats() {
