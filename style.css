@@ -99,3 +99,4 @@ input[type=range]{padding:0;accent-color:var(--acc);background:none;border:0}
 .keys .ok{background:var(--acc);color:var(--on);border-color:var(--acc)}
 .warn{background:color-mix(in srgb,var(--acc) 16%,var(--card));border:1px solid var(--acc);padding:10px 14px;border-radius:12px;margin-top:10px;font-size:14px}
 table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:start;font-size:14px}th{color:var(--mut);font-weight:500}
+.pinpad .dots,.pinpad .keys{direction:ltr}
