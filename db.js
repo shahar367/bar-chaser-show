@@ -11,8 +11,13 @@
     P('cj', 'צ׳ייסר ג׳ים בים', 'צ׳ייסרים', 12, 9, 0, 11, 'shot'), P('cc', 'צ׳ייסר קמפרי', 'צ׳ייסרים', 12, 3, 0, 11, 'shot'),
     P('nn', 'נאצ׳וס', 'אוכל', 10, 25, 0, 12, 'bowl_l'), P('np', 'פיצוחי מנצ׳יז', 'אוכל', 8, 25, 0, 13, 'bowl_s')
   ];
-  // מלאי של שתייה קלה = מלאי המיקסר (0 אם אין מחיר, או שהמיקסר מוסתר או נמחק)
-  const linkSoft = (products, mixers) => products.map(p => {
+  // בקבוקים משותפים: מיקס 60 מ״ל וצ׳ייסר 30 מ״ל של אותו אלכוהול יורדים מאותו מאגר (במ״ל)
+  const SEED_S = [['vodka', 'וודקה', 2490], ['gin', 'ג׳ין', 1620], ['arak', 'ערק', 2340], ['jim', 'ג׳ים בים', 1770], ['campari', 'קמפרי', 570]].map(([id, name, ml], i) => ({ id, name, ml, sort: i + 1 }));
+  const LINK = { mv: ['vodka', 60], cv: ['vodka', 30], mg: ['gin', 60], cg: ['gin', 30], ma: ['arak', 60], ca: ['arak', 30], mj: ['jim', 60], cj: ['jim', 30], mc: ['campari', 60], cc: ['campari', 30] };
+  SEED_P.forEach(p => { if (LINK[p.id]) Object.assign(p, { src: LINK[p.id][0], ml: LINK[p.id][1] }); });
+  // מלאי מחושב: שתייה קלה = מלאי המיקסר (0 אם אין מחיר, או שהמיקסר מוסתר או נמחק); בקבוק משותף = מ״ל שנשארו חלקי מ״ל למנה
+  const linkSoft = (products, mixers, spirits) => products.map(p => {
+    if (p.src) { const s = (spirits || []).find(x => x.id === p.src); return Object.assign({}, p, { stock: s && p.ml > 0 ? Math.floor(s.ml / p.ml) : 0 }); }
     if (!p.zsrc) return p; const z = mixers.find(x => x.id === p.zsrc);
     return Object.assign({}, p, { stock: p.price > 0 && z && !z.hide ? z.stock : 0 });
   });
@@ -46,6 +51,7 @@
       let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (!d) { d = { products: clone(SEED_P), mixers: clone(SEED_Z), settings: { is_open: true, bit_phone: '', bit_link: '' }, priv: clone(SEED_PRIV), pin: DEFAULT_PIN, orders: [], seq: 100, fails: [] }; save(d); }
       if (!d.cups) d.cups = clone(SEED_C);
+      if (!d.spirits) { d.spirits = clone(SEED_S); d.products.forEach(p => { if (LINK[p.id] && !p.src) Object.assign(p, { src: LINK[p.id][0], ml: LINK[p.id][1] }); }); }
       SEED_P.filter(p => p.zsrc && !d.products.some(x => x.id === p.id)).forEach(p => d.products.push(clone(p)));
       SEED_C.forEach(c => { if (!d.cups.some(x => x.id === c.id)) d.cups.push(clone(c)); });
       return d;
@@ -60,7 +66,9 @@
     }
     function restock(d, o, sign) {
       o.items.forEach(it => {
-        const p = d.products.find(x => x.id === it.pid && !x.zsrc); if (p) p.stock = Math.max(0, p.stock + sign * it.qty);
+        const p0 = d.products.find(x => x.id === it.pid) || {};
+        const p = !p0.zsrc && !p0.src && p0.id ? p0 : null; if (p) p.stock = Math.max(0, p.stock + sign * it.qty);
+        const src = it.src || p0.src, ml = it.ml || p0.ml, s = src && d.spirits.find(x => x.id === src); if (s) s.ml = Math.max(0, s.ml + sign * it.qty * ml);
         const z = it.zid && d.mixers.find(x => x.id === it.zid); if (z) z.stock = Math.max(0, z.stock + sign * it.qty);
         const c = it.cup && d.cups.find(x => x.id === it.cup); if (c) c.stock = Math.max(0, c.stock + sign * it.qty);
       });
@@ -69,7 +77,7 @@
     const ord = fn => bar((d, id, ...a) => { const o = d.orders.find(x => x.id === id); if (!o) fail('not_found'); fn(d, o, ...a); });
     return {
       mode: 'local',
-      async load() { const d = read(); return { products: linkSoft(sorted(d.products), d.mixers), mixers: sorted(d.mixers), cups: sorted(d.cups), settings: d.settings }; },
+      async load() { const d = read(); return { products: linkSoft(sorted(d.products), d.mixers, d.spirits), mixers: sorted(d.mixers), cups: sorted(d.cups), spirits: sorted(d.spirits), settings: d.settings }; },
       async listOrders() { return read().orders.slice().reverse(); },
       async getOrder(id) { return read().orders.find(o => o.id === id) || null; },
       async placeOrder(items, method) {
@@ -77,7 +85,7 @@
         if (!d.settings.is_open) fail('closed');
         if (!['cash', 'bit'].includes(method)) fail('bad_method');
         if (!Array.isArray(items) || !items.length || items.length > 40) fail('bad_items');
-        const needP = {}, needZ = {}, out = []; let total = 0;
+        const needP = {}, needZ = {}, needS = {}, out = []; let total = 0;
         for (const it of items) {
           const p = d.products.find(x => x.id === it.pid && !x.hide); if (!p) fail('unknown_product');
           const q = parseInt(it.qty, 10); if (!(q >= 1 && q <= 30)) fail('bad_qty');
@@ -85,10 +93,14 @@
           if (p.mix) { z = d.mixers.find(x => x.id === it.zid && !x.hide); if (!z) fail('bad_option'); }
           else if (it.zid) fail('bad_option');
           if (p.zsrc) { z = d.mixers.find(x => x.id === p.zsrc && !x.hide); if (!(p.price > 0) || !z) throw mkErr({ error: 'sold_out', item: p.name, left: 0 }); }
-          needP[p.id] = (needP[p.id] || 0) + q; if (!p.zsrc && needP[p.id] > p.stock) throw mkErr({ error: 'sold_out', item: p.name, left: p.stock });
+          if (p.src) {
+            const s = d.spirits.find(x => x.id === p.src); if (!s || !(p.ml > 0)) throw mkErr({ error: 'sold_out', item: p.name, left: 0 });
+            needS[s.id] = (needS[s.id] || 0) + q * p.ml; if (needS[s.id] > s.ml) throw mkErr({ error: 'sold_out', item: p.name, left: Math.floor((s.ml - needS[s.id] + q * p.ml) / p.ml) });
+          }
+          needP[p.id] = (needP[p.id] || 0) + q; if (!p.zsrc && !p.src && needP[p.id] > p.stock) throw mkErr({ error: 'sold_out', item: p.name, left: p.stock });
           if (z) { needZ[z.id] = (needZ[z.id] || 0) + q; if (needZ[z.id] > z.stock) throw mkErr({ error: 'sold_out', item: z.name, left: z.stock }); }
           total += q * p.price;
-          out.push({ pid: p.id, zid: z ? z.id : null, name: p.name + (z && !p.zsrc ? ' ' + z.name : ''), qty: q, price: p.price, cup: p.cup || null });
+          out.push({ pid: p.id, zid: z ? z.id : null, name: p.name + (z && !p.zsrc ? ' ' + z.name : ''), qty: q, price: p.price, cup: p.cup || null, src: p.src || null, ml: p.ml || null });
         }
         const o = { id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), number: ++d.seq, items: out, total,
           requested_method: method, paid_method: null, created_at: new Date().toISOString(), paid_at: null, served_at: null, cancelled_at: null };
@@ -122,6 +134,7 @@
         }),
         deleteMixer: bar((d, id) => { d.mixers = d.mixers.filter(x => x.id !== id); }),
         saveCup: bar((d, c) => { const x = d.cups.find(y => y.id === c.id); if (!x || !(c.stock >= 0)) fail('bad_input'); x.stock = c.stock; }),
+        saveSpirit: bar((d, s) => { const x = d.spirits.find(y => y.id === s.id); if (!x || !(s.ml >= 0)) fail('bad_input'); x.ml = Math.round(s.ml); }),
         updateSettings: bar((d, s) => { Object.assign(d.settings, s); }),
         async getPrivate(pin) { const d = read(); pinOk(d, pin); return d.priv; },
         savePrivate: bar((d, v) => { d.priv = v; }),
@@ -139,9 +152,9 @@
     return {
       mode: 'supabase',
       async load() {
-        const [products, mixers, settings, cups] = await Promise.all([q(sb.from('products').select('*').order('sort')), q(sb.from('mixers').select('*').order('sort')),
-          q(sb.from('settings').select('*').eq('id', 1).single()), q(sb.from('cups').select('*').order('sort')).catch(() => [])]);
-        return { products: linkSoft(products, mixers), mixers, settings, cups };
+        const [products, mixers, settings, cups, spirits] = await Promise.all([q(sb.from('products').select('*').order('sort')), q(sb.from('mixers').select('*').order('sort')),
+          q(sb.from('settings').select('*').eq('id', 1).single()), q(sb.from('cups').select('*').order('sort')).catch(() => []), q(sb.from('spirits').select('*').order('sort')).catch(() => [])]);
+        return { products: linkSoft(products, mixers, spirits), mixers, settings, cups, spirits };
       },
       listOrders: () => q(sb.from('orders').select('*').order('created_at', { ascending: false }).limit(3000)),
       getOrder: id => q(sb.from('orders').select('*').eq('id', id).maybeSingle()),
@@ -149,7 +162,7 @@
       subscribe(cb, opts = {}) {
         let ch = sb.channel('c' + Math.random().toString(36).slice(2));
         const on = (table, filter) => { ch = ch.on('postgres_changes', Object.assign({ event: '*', schema: 'public', table }, filter ? { filter } : {}), () => cb(table)); };
-        on('products'); on('mixers'); on('settings'); on('cups');
+        on('products'); on('mixers'); on('settings'); on('cups'); on('spirits');
         if (opts.allOrders) on('orders'); else if (opts.orderId) on('orders', 'id=eq.' + opts.orderId);
         ch.subscribe();
         return () => sb.removeChannel(ch);
@@ -164,6 +177,7 @@
         saveMixer: (pin, z) => rpc('bar_save_mixer', { p_pin: pin, z: z }),
         deleteMixer: (pin, id) => rpc('bar_delete_mixer', { p_pin: pin, p_id: id }),
         saveCup: (pin, c) => rpc('bar_save_cup', { p_pin: pin, c: c }),
+        saveSpirit: (pin, s) => rpc('bar_save_spirit', { p_pin: pin, s: s }),
         updateSettings: (pin, s) => rpc('bar_update_settings', { p_pin: pin, s: s }),
         getPrivate: async pin => (await rpc('bar_get_private', { p_pin: pin })).data,
         savePrivate: (pin, v) => rpc('bar_save_private', { p_pin: pin, v: v }),

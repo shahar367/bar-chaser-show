@@ -76,6 +76,23 @@ insert into products (id, name, cat, price, stock, mix, sort, cup, zsrc)
   select 's_' || z.id, z.name, 'שתייה קלה', 8, 0, false, 20 + z.sort, 'cold', z.id from mixers z
 on conflict (id) do nothing;
 
+-- בקבוקים משותפים: מיקס (60 מ״ל) וצ׳ייסר (30 מ״ל) של אותו אלכוהול יורדים מאותו מאגר במ״ל
+create table if not exists spirits (id text primary key, name text not null, ml int not null default 0 check (ml >= 0), sort int not null default 0);
+alter table spirits enable row level security;
+drop policy if exists r on spirits; create policy r on spirits for select using (true);
+alter table products add column if not exists src text;
+alter table products add column if not exists ml int;
+insert into spirits (id, name, ml, sort) values ('vodka','וודקה',0,1), ('gin','ג׳ין',0,2), ('arak','ערק',0,3), ('jim','ג׳ים בים',0,4), ('campari','קמפרי',0,5)
+on conflict (id) do nothing;
+update spirits s set ml = i.ml from (
+  select l.src, sum(p.stock * l.ml) ml from (values ('mv','vodka',60),('cv','vodka',30),('mg','gin',60),('cg','gin',30),('ma','arak',60),('ca','arak',30),
+    ('mj','jim',60),('cj','jim',30),('mc','campari',60),('cc','campari',30)) l(pid, src, ml)
+  join products p on p.id = l.pid and p.src is null group by 1) i
+where s.id = i.src;
+update products p set src = l.src, ml = l.ml from (values ('mv','vodka',60),('cv','vodka',30),('mg','gin',60),('cg','gin',30),('ma','arak',60),('ca','arak',30),
+    ('mj','jim',60),('cj','jim',30),('mc','campari',60),('cc','campari',30)) l(pid, src, ml)
+where p.id = l.pid and p.src is null;
+
 -- ---------- עזרים פנימיים ----------
 create or replace function _pin_ok(p_pin text) returns boolean language plpgsql security definer set search_path = public as $$
 begin
@@ -93,7 +110,11 @@ create or replace function _bad_pin() returns jsonb language sql security define
 create or replace function _restock(p_items jsonb, p_sign int) returns void language plpgsql security definer set search_path = public as $$
 begin
   update products p set stock = greatest(p.stock + p_sign * s.q, 0)
-    from (select x->>'pid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x group by 1) s where p.id = s.id and p.zsrc is null;
+    from (select x->>'pid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x group by 1) s where p.id = s.id and p.zsrc is null and p.src is null;
+  update spirits sp set ml = greatest(sp.ml + p_sign * s.m, 0)
+    from (select coalesce(x->>'src', p.src) id, sum((x->>'qty')::int * coalesce((x->>'ml')::int, p.ml)) m
+          from jsonb_array_elements(p_items) x left join products p on p.id = x->>'pid'
+          where coalesce(x->>'src', p.src) is not null group by 1) s where sp.id = s.id;
   update mixers z set stock = greatest(z.stock + p_sign * s.q, 0)
     from (select x->>'zid' id, sum((x->>'qty')::int) q from jsonb_array_elements(p_items) x where x->>'zid' is not null group by 1) s where z.id = s.id;
   update cups c set stock = greatest(c.stock + p_sign * s.q, 0)
@@ -102,7 +123,7 @@ end $$;
 
 -- ---------- לקוח ----------
 create or replace function place_order(p_items jsonb, p_method text) returns jsonb language plpgsql security definer set search_path = public as $$
-declare it jsonb; p products; z mixers; q int; tot numeric := 0; outi jsonb := '[]'; nP jsonb := '{}'; nZ jsonb := '{}'; o orders;
+declare it jsonb; p products; z mixers; sp spirits; q int; tot numeric := 0; outi jsonb := '[]'; nP jsonb := '{}'; nZ jsonb := '{}'; nS jsonb := '{}'; o orders;
 begin
   if not (select is_open from settings where id = 1) then return '{"ok":false,"error":"closed"}'; end if;
   if p_method is null or p_method not in ('cash','bit') then return '{"ok":false,"error":"bad_method"}'; end if;
@@ -123,14 +144,21 @@ begin
       select * into z from mixers where id = p.zsrc and not hide;
       if not found then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', 0); end if;
     end if;
+    if p.src is not null then  -- בקבוק משותף: המלאי במ״ל
+      select * into sp from spirits where id = p.src;
+      if not found or coalesce(p.ml, 0) <= 0 then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', 0); end if;
+      nS := nS || jsonb_build_object(p.src, coalesce((nS->>p.src)::int, 0) + q * p.ml);
+      if (nS->>p.src)::int > sp.ml then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', (sp.ml - (nS->>p.src)::int + q * p.ml) / p.ml); end if;
+    end if;
     nP := nP || jsonb_build_object(p.id, coalesce((nP->>p.id)::int, 0) + q);
-    if p.zsrc is null and (nP->>p.id)::int > p.stock then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', p.stock); end if;
+    if p.zsrc is null and p.src is null and (nP->>p.id)::int > p.stock then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', p.name, 'left', p.stock); end if;
     if z.id is not null then
       nZ := nZ || jsonb_build_object(z.id, coalesce((nZ->>z.id)::int, 0) + q);
       if (nZ->>z.id)::int > z.stock then return jsonb_build_object('ok', false, 'error', 'sold_out', 'item', z.name, 'left', z.stock); end if;
     end if;
     tot := tot + q * p.price;
-    outi := outi || jsonb_build_array(jsonb_build_object('pid', p.id, 'zid', z.id, 'name', case when p.zsrc is not null then p.name else p.name || coalesce(' ' || z.name, '') end, 'qty', q, 'price', p.price, 'cup', p.cup));
+    outi := outi || jsonb_build_array(jsonb_build_object('pid', p.id, 'zid', z.id, 'name', case when p.zsrc is not null then p.name else p.name || coalesce(' ' || z.name, '') end,
+      'qty', q, 'price', p.price, 'cup', p.cup, 'src', p.src, 'ml', p.ml));
   end loop;
   insert into orders (items, total, requested_method) values (outi, tot, p_method) returning * into o;
   return jsonb_build_object('ok', true, 'id', o.id, 'number', o.number, 'total', o.total);
@@ -221,6 +249,16 @@ begin
 exception when others then return '{"ok":false,"error":"bad_input"}';
 end $$;
 
+create or replace function bar_save_spirit(p_pin text, s jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not _pin_ok(p_pin) then return _bad_pin(); end if;
+  if (s->>'ml')::int < 0 then return '{"ok":false,"error":"bad_input"}'; end if;
+  update spirits set ml = (s->>'ml')::int where id = s->>'id';
+  if not found then return '{"ok":false,"error":"bad_input"}'; end if;
+  return '{"ok":true}';
+exception when others then return '{"ok":false,"error":"bad_input"}';
+end $$;
+
 create or replace function bar_update_settings(p_pin text, s jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
 begin
   if not _pin_ok(p_pin) then return _bad_pin(); end if;
@@ -265,10 +303,10 @@ revoke execute on all functions in schema public from public, anon, authenticate
 grant execute on function place_order(jsonb, text), bar_check(text), bar_set_paid(text, uuid, text), bar_set_served(text, uuid, boolean),
   bar_cancel(text, uuid, boolean), bar_save_product(text, jsonb), bar_delete_product(text, text), bar_save_mixer(text, jsonb),
   bar_delete_mixer(text, text), bar_update_settings(text, jsonb), bar_get_private(text), bar_save_private(text, jsonb),
-  bar_change_pin(text, text), bar_reset_orders(text), bar_save_cup(text, jsonb) to anon, authenticated;
+  bar_change_pin(text, text), bar_reset_orders(text), bar_save_cup(text, jsonb), bar_save_spirit(text, jsonb) to anon, authenticated;
 grant usage on schema public to anon, authenticated;
-grant select on products, mixers, settings, orders, cups to anon, authenticated;
-revoke insert, update, delete on products, mixers, settings, orders, cups, secrets, pin_fails from anon, authenticated;
+grant select on products, mixers, settings, orders, cups, spirits to anon, authenticated;
+revoke insert, update, delete on products, mixers, settings, orders, cups, spirits, secrets, pin_fails from anon, authenticated;
 revoke select on secrets, pin_fails from anon, authenticated;
 
 -- זמן אמת
@@ -277,3 +315,4 @@ do $$ begin alter publication supabase_realtime add table mixers; exception when
 do $$ begin alter publication supabase_realtime add table settings; exception when others then null; end $$;
 do $$ begin alter publication supabase_realtime add table orders; exception when others then null; end $$;
 do $$ begin alter publication supabase_realtime add table cups; exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime add table spirits; exception when others then null; end $$;
