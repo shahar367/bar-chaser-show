@@ -118,7 +118,7 @@
   function buyRows() {
     return [
       ['אלכוהול: בקבוק משותף למיקס (60 מ״ל) ולצ׳ייסר (30 מ״ל)', spirits.map(s => ({ k: 's:' + s.id, kind: 's', id: s.id, name: s.name, unit: 'בקבוקים', size: 'מ״ל בבקבוק', dsize: 700 }))],
-      ['בירה, סנגריה ואוכל', menu.filter(m => !m.src && !m.zsrc && !m.mix).map(m => ({ k: 'p:' + m.id, kind: 'p', id: m.id, name: m.name, unit: m.cat === 'סנגריה' ? 'בקבוקי יין' : 'יחידות', size: 'מנות מכל אחד', dsize: m.cat === 'סנגריה' ? 5 : 1 }))],
+      ['בירה, יין, סנגריה, מנצ׳יז ועוד', menu.filter(m => !m.src && !m.zsrc && !m.mix).map(m => { const w = m.cat === 'סנגריה' || m.cat === 'יין'; return { k: 'p:' + m.id, kind: 'p', id: m.id, name: m.name, unit: w ? 'בקבוקי יין' : 'יחידות', size: w ? 'כוסות מבקבוק' : 'מנות מכל אחד', dsize: w ? 5 : 1 }; })],
       ['מיקסרים ושתייה קלה (מנה = 150 מ״ל)', mixers.map(z => ({ k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name, unit: 'בקבוקים', size: 'ליטר בבקבוק', dsize: 1.5 }))],
       ['כוסות וקערות', cups.map(c => ({ k: 'c:' + c.id, kind: 'c', id: c.id, name: CUP[c.id] || c.name, unit: 'יחידות', size: null, dsize: 1 }))]
     ];
@@ -135,7 +135,12 @@
       buyRows().map(([title, rows]) => `<div class="sec">${esc(title)}</div>` + rows.map(r => { const b = priv.buy[r.k] || {};
         return `<div class="card" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="note">${b.n > 0 ? 'עודכן מהקנייה' : 'עוד לא הוזנה קנייה'}</span></div>
           <div class="g"><label>${r.unit}<input data-bn="1" type="number" inputmode="decimal" min="0" value="${b.n || ''}" placeholder="0"></label>${r.size ? `<label>${r.size}<input data-bs="1" type="number" inputmode="decimal" min="0" value="${b.size || r.dsize}"></label>` : ''}
-          <label>מחיר כולל ₪<input data-bp="1" type="number" inputmode="decimal" min="0" value="${b.price != null ? b.price : ''}" placeholder="0"></label></div><p class="note" style="margin:6px 0 0">${esc(buyNow(r))}</p></div>`; }).join('')).join('');
+          <label>מחיר כולל ₪<input data-bp="1" type="number" inputmode="decimal" min="0" value="${b.price != null ? b.price : ''}" placeholder="0"></label></div><p class="note" style="margin:6px 0 0">${esc(buyNow(r))}</p></div>`; }).join('')).join('') +
+      `<div class="sec">הוספת פריט חדש</div><div class="card" id="addf"><div class="g"><label>שם<input id="an" placeholder="למשל: יין רוזה"></label>
+        <label>קטגוריה<select id="ac">${catList().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+        <label>מחיר ללקוח ₪<input id="ap" type="number" inputmode="decimal" min="0" value="20"></label>
+        <label>כוס או קערה<select id="au">${[['cold', 'כוס קר'], ['shot', 'כוס צ׳ייסר'], ['hot', 'כוס חם'], ['bowl_s', 'קערה קטנה'], ['bowl_l', 'קערה גדולה'], ['', 'בלי']].map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label></div>
+        <button class="big full" id="addbuy" style="margin-top:10px">+ הוספה לתפריט ולקניות</button><p class="note">הפריט מופיע מיד בתפריט, ואזל עד שממלאים לו קנייה כאן.</p></div>`;
   }
   async function applyBuy(r, b) {
     const s = sold(), ops = []; let fn;
@@ -259,6 +264,9 @@
       const empty = L.filter(c => !menu.some(m => m.cat === c)); priv.cats = empty; savePriv(p => { p.cats = empty; }); resort(L); }
     else if (d.kdel) { const c = t.closest('[data-k]').dataset.k; priv.cats = priv.cats.filter(x => x !== c); render(); savePriv(p => { p.cats = p.cats.filter(x => x !== c); }); }
     else if (t.id === 'newk') { const c = (prompt('שם הקטגוריה החדשה') || '').trim().slice(0, 40); if (!c || catList().includes(c)) return; priv.cats.push(c); render(); savePriv(p => { if (!p.cats.includes(c)) p.cats.push(c); }).then(() => toast('נוספה. עכשיו אפשר לבחור אותה בפריטים')); }
+    else if (t.id === 'addbuy') { const name = $('#an').value.trim().slice(0, 60), cat = $('#ac').value; if (!name) { toast('צריך שם', true); return; }
+      act(async () => { await DB.bar.saveProduct(pin, { id: 'u' + Date.now().toString(36), name, cat, price: Math.max(0, parseFloat($('#ap').value) || 0), stock: 0, mix: false, hide: false, sort: menu.some(m => m.cat === cat) ? Math.max(...menu.filter(m => m.cat === cat).map(m => m.sort)) : Math.max(0, ...menu.map(m => m.sort)) + 1, cup: $('#au').value || null }); }, 'נוסף: עכשיו ממלאים לו קנייה');
+      priv.cats = priv.cats.filter(c => c !== cat); }
     else if (t.id === 'csv') csv();
     else if (t.id === 'newpin') { const np = $('#np').value.trim(); act(async () => { await DB.bar.changePin(pin, np); pin = np; localStorage.setItem('mendo_pin', np); defaultPin = false; }, 'ה-PIN הוחלף'); }
     else if (d.copyurl) U.copy(d.copyurl).then(() => toast('הועתק'));

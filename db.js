@@ -4,7 +4,7 @@
   const DEFAULT_PIN = '1912';
   const P = (id, name, cat, price, stock, mix, sort, cup) => ({ id, name, cat, price, stock, mix: !!mix, hide: false, sort, cup: cup || null });
   const SEED_P = [
-    P('gs', 'גולדסטאר', 'בירות', 18, 54, 0, 1, 'cold'), P('mk', 'מלכה', 'בירות', 22, 36, 0, 2, 'cold'), P('sg', 'סנגריה מלבק', 'סנגריה', 26, 38, 0, 3, 'cold'),
+    P('gs', 'גולדסטאר', 'בירות', 18, 54, 0, 1, 'cold'), P('mk', 'מלכה', 'בירות', 22, 36, 0, 2, 'cold'), P('sg', 'סנגריה מלבק', 'סנגריה', 26, 38, 0, 3, 'cold'), P('ww', 'יין לבן סידד', 'יין', 25, 15, 0, 3, 'cold'), P('wr', 'יין אדום מלבק', 'יין', 25, 15, 0, 3, 'cold'),
     P('mv', 'וודקה', 'מיקסים', 30, 35, 1, 4, 'cold'), P('mg', 'ג׳ין', 'מיקסים', 30, 23, 1, 5, 'cold'), P('ma', 'ערק', 'מיקסים', 30, 33, 1, 6, 'cold'),
     P('mj', 'ג׳ים בים', 'מיקסים', 30, 25, 1, 7, 'cold'), P('mc', 'קמפרי', 'מיקסים', 30, 8, 1, 8, 'cold'),
     P('cv', 'צ׳ייסר וודקה', 'צ׳ייסרים', 12, 13, 0, 9, 'shot'), P('cg', 'צ׳ייסר ג׳ין', 'צ׳ייסרים', 12, 8, 0, 10, 'shot'), P('ca', 'צ׳ייסר ערק', 'צ׳ייסרים', 12, 12, 0, 11, 'shot'),
@@ -26,7 +26,7 @@
   const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'חמוציות', 'לימונדה'].map((name, i) => ({ id: 'z' + i, name, stock: [30, 30, 30, 30, 50, 30, 30][i], hide: false, sort: i }));
   // שתייה קלה: שורה לכל מיקסר, מקושרת אליו (zsrc). מחיר 0 = אזל
   SEED_Z.forEach(z => SEED_P.push(Object.assign(P('s_' + z.id, z.name, 'שתייה קלה', 8, 0, 0, 20 + z.sort, 'cold'), { zsrc: z.id })));
-  const SEED_PRIV = { costs: { gs: 5, mk: 9, sg: 5.4, mv: 4.4, mg: 6.9, ma: 5, mj: 9, mc: 8.1, cv: 2.7, cg: 2.7, ca: 2.7, cj: 2.7, cc: 2.7, nn: 3, np: 2.5 }, cupCosts: { shot: 0.13, cold: 0.2, bowl_s: 0.3, bowl_l: 0.6 }, mixCosts: { z0: 1, z1: 1, z2: 0.5, z3: 1, z4: 1.5, z5: 1.8, z6: 1.2 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
+  const SEED_PRIV = { costs: { gs: 5, mk: 9, sg: 5.4, mv: 4.4, mg: 6.9, ma: 5, mj: 9, mc: 8.1, ww: 6, wr: 6, cv: 2.7, cg: 2.7, ca: 2.7, cj: 2.7, cc: 2.7, nn: 3, np: 2.5 }, cupCosts: { shot: 0.13, cold: 0.2, bowl_s: 0.3, bowl_l: 0.6 }, mixCosts: { z0: 1, z1: 1, z2: 0.5, z3: 1, z4: 1.5, z5: 1.8, z6: 1.2 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
   const MSG = {
     closed: 'הבר סגור כרגע להזמנות', sold_out: 'לא נשאר מספיק במלאי', bad_pin: 'PIN שגוי', locked: 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות',
     bad_items: 'ההזמנה ריקה', bad_qty: 'כמות לא תקינה', bad_option: 'צריך לבחור מיקסר', unknown_product: 'משקה לא זמין',

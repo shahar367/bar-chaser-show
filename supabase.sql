@@ -65,6 +65,10 @@ insert into cups (id, name, stock, sort) values ('shot','צ׳ייסר',45,1), ('
   ('bowl_s','קערה קטנה',45,4), ('bowl_l','קערה גדולה',25,5) on conflict (id) do nothing;
 update products set cup = 'cold' where id in ('gs','mk','sg','mv','mg','ma','mj','mc') and cup is null;
 update products set cup = 'shot' where id in ('cv','cg','ca') and cup is null;
+-- יין לכוס: 5 כוסות מבקבוק
+insert into products (id, name, cat, price, stock, mix, sort, cup) values
+  ('ww','יין לבן סידד','יין',25,15,false,3,'cold'), ('wr','יין אדום מלבק','יין',25,15,false,3,'cold')
+on conflict (id) do nothing;
 -- אוכל: בקערה חד״פ, בלי מיקסר
 insert into products (id, name, cat, price, stock, mix, sort) values
   ('nn','נאצ׳וס','מנצ׳יז',10,25,false,40), ('np','פיצוחי מנצ׳יז','מנצ׳יז',8,25,false,41)
