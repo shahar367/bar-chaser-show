@@ -2,7 +2,7 @@
 (function () {
   const { esc, ils, toast, fmtPhone } = U;
   const $ = s => document.querySelector(s);
-  let menu = [], mixers = [], settings = {}, order = null, unsubOrder = null, pick = null;
+  let menu = [], mixers = [], settings = {}, order = null, unsubOrder = null, pick = null, catSel = null;
   let cart = JSON.parse(localStorage.getItem('mendo_cart') || '{}'); // {'pid' | 'pid|zid': qty}
   let mine = JSON.parse(localStorage.getItem('mendo_mine') || '[]');  // [{id,number}]
   const saveCart = () => localStorage.setItem('mendo_cart', JSON.stringify(cart));
@@ -29,10 +29,10 @@
   }
 
   function menuView() {
-    const cs = cats();
+    const cs = cats(); if (catSel && !cs.includes(catSel)) catSel = null;
     let h = settings.is_open ? '' : '<div class="closed">הבר סגור כרגע להזמנות</div>';
-    h += `<nav class="cats" id="cats">${cs.map((c, i) => `<button data-go="c${i}">${esc(c)}</button>`).join('')}</nav>`;
-    h += cs.map((c, i) => `<h2 id="c${i}">${esc(c)}</h2>` + vis().filter(m => m.cat === c).map(m => {
+    h += `<nav class="cats" id="cats" role="group" aria-label="קטגוריות"><button data-cat="" class="${catSel ? '' : 'on'}" aria-pressed="${!catSel}">הכל</button>${cs.map(c => `<button data-cat="${esc(c)}" class="${catSel === c ? 'on' : ''}" aria-pressed="${catSel === c}">${esc(c)}</button>`).join('')}</nav>`;
+    h += cs.filter(c => !catSel || c === catSel).map((c, i) => `<h2 id="c${i}">${esc(c)}</h2>` + vis().filter(m => m.cat === c).map(m => {
       const q = used(m.id), out = m.stock <= 0;
       return `<div class="row${q ? ' has' : ''}${out ? ' out' : ''}" id="r-${esc(m.id)}" data-add="${esc(m.id)}" tabindex="0" role="button" aria-label="הוספת ${esc(m.name)}">
         <span class="n">${esc(m.name)}${m.mix ? '<small>עם מיקסר לבחירה</small>' : ''}</span><span class="p">${m.price} ₪</span>
@@ -42,10 +42,11 @@
     if (recent.length) h += `<div class="mine"><div class="note">ההזמנות שלי</div>${recent.map(o => `<a href="#order/${esc(o.id)}"><span>הזמנה ${o.number}</span><span>‹</span></a>`).join('')}</div>`;
     if (pick) h += mixModal();
     $('#view').innerHTML = h;
+    const nav = $('#cats'), on = nav && catSel && nav.querySelector('.on'); // הכפתור הנבחר נשאר בטווח הראייה
+    if (on) nav.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - (nav.getBoundingClientRect().left + nav.clientWidth / 2);
     const t = sum(), n = count();
     $('#tot').innerHTML = n ? `${t} ₪<small>${n} משקאות</small>` : '<small>ההזמנה ריקה</small>';
     $('#go').disabled = !t || !settings.is_open;
-    spy();
   }
 
   function mixModal() {
@@ -55,12 +56,6 @@
         return z.stock <= 0 ? `<div class="mxr" style="opacity:.4"><span>${esc(z.name)}</span><span class="note">אזל</span></div>`
           : `<div class="mxr"><span>${esc(z.name)}</span><button class="minus" data-mx="${esc(k)}" data-d="-1" aria-label="פחות">−</button><b>${q}</b><button class="plus" data-mx="${esc(k)}" data-d="1" aria-label="עוד">+</button></div>`; }).join('')}
       <button class="big full" id="mxok" style="margin-top:14px">סיום</button></div></div>`;
-  }
-
-  function spy() {
-    const hs = [...document.querySelectorAll('#view h2')], bs = [...document.querySelectorAll('#cats button')]; if (!hs.length) return;
-    const on = () => { let i = 0; hs.forEach((h, j) => { if (h.getBoundingClientRect().top < 100) i = j; }); bs.forEach((b, j) => b.classList.toggle('on', j === i)); };
-    window.onscroll = on; on();
   }
 
   function payView() {
@@ -126,7 +121,7 @@
     if (e.target.id === 'mm') { pick = null; render(); return; }
     const t = e.target.closest('button,a,[data-add]'); if (!t) return; const d = t.dataset;
     if (d.goHash != null) { go(d.goHash); return; }
-    if (d.go) { document.getElementById(d.go).scrollIntoView({ behavior: 'smooth' }); return; }
+    if (d.cat != null) { catSel = d.cat || null; render(); return; }
     if (d.mx) {
       const k = d.mx, m = item(k), z = mixer(k);
       if (+d.d > 0 && (used(m.id) >= m.stock || usedZ(z.id) >= z.stock)) return toast('לא נשאר מספיק במלאי', true);

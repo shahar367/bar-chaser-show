@@ -17,10 +17,10 @@
   });
   const SEED_C = [{ id: 'shot', name: 'צ׳ייסר', stock: 45, sort: 1 }, { id: 'cold', name: 'קר', stock: 300, sort: 2 }, { id: 'hot', name: 'חם', stock: 0, sort: 3 },
     { id: 'bowl_s', name: 'קערה קטנה', stock: 45, sort: 4 }, { id: 'bowl_l', name: 'קערה גדולה', stock: 25, sort: 5 }];
-  const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'מיץ אשכוליות'].map((name, i) => ({ id: 'z' + i, name, stock: [30, 30, 30, 30, 50, 0][i], hide: false, sort: i }));
+  const SEED_Z = ['קולה', 'זירו', 'סודה', 'טוניק', 'מיץ תפוזים', 'חמוציות', 'לימונדה'].map((name, i) => ({ id: 'z' + i, name, stock: [30, 30, 30, 30, 50, 30, 30][i], hide: false, sort: i }));
   // שתייה קלה: שורה לכל מיקסר, מקושרת אליו (zsrc). מחיר 0 = אזל
   SEED_Z.forEach(z => SEED_P.push(Object.assign(P('s_' + z.id, z.name, 'שתייה קלה', 8, 0, 0, 20 + z.sort, 'cold'), { zsrc: z.id })));
-  const SEED_PRIV = { costs: { gs: 5, mk: 9, sg: 5.4, mv: 4.4, mg: 6.9, ma: 5, mj: 9, mc: 8.1, cv: 2.7, cg: 2.7, ca: 2.7, nn: 3, np: 2.5 }, cupCosts: { shot: 0.13, cold: 0.2, bowl_s: 0.3, bowl_l: 0.6 }, mixCosts: { z0: 1, z1: 1, z2: 0.5, z3: 1, z4: 1.5 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
+  const SEED_PRIV = { costs: { gs: 5, mk: 9, sg: 5.4, mv: 4.4, mg: 6.9, ma: 5, mj: 9, mc: 8.1, cv: 2.7, cg: 2.7, ca: 2.7, nn: 3, np: 2.5 }, cupCosts: { shot: 0.13, cold: 0.2, bowl_s: 0.3, bowl_l: 0.6 }, mixCosts: { z0: 1, z1: 1, z2: 0.5, z3: 1, z4: 1.5, z5: 1.8, z6: 1.2 }, calc: { vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' } };
   const MSG = {
     closed: 'הבר סגור כרגע להזמנות', sold_out: 'לא נשאר מספיק במלאי', bad_pin: 'PIN שגוי', locked: 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות',
     bad_items: 'ההזמנה ריקה', bad_qty: 'כמות לא תקינה', bad_option: 'צריך לבחור מיקסר', unknown_product: 'משקה לא זמין',
