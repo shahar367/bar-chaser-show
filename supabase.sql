@@ -46,17 +46,17 @@ drop policy if exists r on cups;     create policy r on cups     for select usin
 
 insert into settings (id) values (1) on conflict do nothing;
 insert into secrets (id, pin, data) values (1, '1912',
-  '{"costs":{"gs":5,"mk":9,"sg":5.4,"mv":4.4,"mg":6.9,"ma":5,"mj":9,"mc":8.1,"cv":2.7,"cg":2.7,"ca":2.7,"nn":3,"np":2.5},"cupCosts":{"shot":0.13,"cold":0.2,"bowl_s":0.3,"bowl_l":0.6},"mixCosts":{"z0":1,"z1":1,"z2":0.5,"z3":1,"z4":1.5,"z5":1.8,"z6":1.2},"calc":{"vat":18,"share":20,"staff":800,"proj":300,"mode":"proj"}}')
+  '{"costs":{"gs":5,"mk":9,"sg":5.4,"mv":4.4,"mg":6.9,"ma":5,"mj":9,"mc":8.1,"cv":2.7,"cg":2.7,"ca":2.7,"cj":2.7,"cc":2.7,"nn":3,"np":2.5},"cupCosts":{"shot":0.13,"cold":0.2,"bowl_s":0.3,"bowl_l":0.6},"mixCosts":{"z0":1,"z1":1,"z2":0.5,"z3":1,"z4":1.5,"z5":1.8,"z6":1.2},"calc":{"vat":18,"share":20,"staff":800,"proj":300,"mode":"proj"}}')
   on conflict do nothing;  -- PIN ברירת מחדל 1912: להחליף ממסך הניהול מיד
 insert into products (id, name, cat, price, stock, mix, sort) values
   ('gs','גולדסטאר','בירות',18,54,false,1), ('mk','מלכה','בירות',22,36,false,2), ('sg','סנגריה מלבק','סנגריה',26,38,false,3),
   ('mv','וודקה','מיקסים',30,35,true,4), ('mg','ג׳ין','מיקסים',30,23,true,5), ('ma','ערק','מיקסים',30,33,true,6),
   ('mj','ג׳ים בים','מיקסים',30,25,true,7), ('mc','קמפרי','מיקסים',30,8,true,8),
-  ('cv','צ׳ייסר וודקה','צ׳ייסרים',12,45,false,9), ('cg','צ׳ייסר ג׳ין','צ׳ייסרים',12,45,false,10), ('ca','צ׳ייסר ערק','צ׳ייסרים',12,45,false,11)
+  ('cv','צ׳ייסר וודקה','צ׳ייסרים',12,13,false,9), ('cg','צ׳ייסר ג׳ין','צ׳ייסרים',12,8,false,10), ('ca','צ׳ייסר ערק','צ׳ייסרים',12,12,false,11)
 on conflict (id) do nothing;
--- צ׳ייסר לכל משקה חריף במיקס: ג׳ים בים וקמפרי. מלאי ועלות 0 עד שממלאים בניהול
+-- צ׳ייסר לכל משקה חריף במיקס. 45 צ׳ייסרים סה״כ, מחולקים לפי מלאי המיקסים
 insert into products (id, name, cat, price, stock, mix, sort, cup) values
-  ('cj','צ׳ייסר ג׳ים בים','צ׳ייסרים',12,0,false,11,'shot'), ('cc','צ׳ייסר קמפרי','צ׳ייסרים',12,0,false,11,'shot')
+  ('cj','צ׳ייסר ג׳ים בים','צ׳ייסרים',12,9,false,11,'shot'), ('cc','צ׳ייסר קמפרי','צ׳ייסרים',12,3,false,11,'shot')
 on conflict (id) do nothing;
 insert into mixers (id, name, stock, sort) values
   ('z0','קולה',30,0), ('z1','זירו',30,1), ('z2','סודה',30,2), ('z3','טוניק',30,3), ('z4','מיץ תפוזים',50,4), ('z5','חמוציות',30,5), ('z6','לימונדה',30,6)
