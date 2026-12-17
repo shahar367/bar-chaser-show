@@ -54,6 +54,10 @@ insert into products (id, name, cat, price, stock, mix, sort) values
   ('mj','ג׳ים בים','מיקסים',30,25,true,7), ('mc','קמפרי','מיקסים',30,8,true,8),
   ('cv','צ׳ייסר וודקה','צ׳ייסרים',12,45,false,9), ('cg','צ׳ייסר ג׳ין','צ׳ייסרים',12,45,false,10), ('ca','צ׳ייסר ערק','צ׳ייסרים',12,45,false,11)
 on conflict (id) do nothing;
+-- צ׳ייסר לכל משקה חריף במיקס: ג׳ים בים וקמפרי. מלאי ועלות 0 עד שממלאים בניהול
+insert into products (id, name, cat, price, stock, mix, sort, cup) values
+  ('cj','צ׳ייסר ג׳ים בים','צ׳ייסרים',12,0,false,11,'shot'), ('cc','צ׳ייסר קמפרי','צ׳ייסרים',12,0,false,11,'shot')
+on conflict (id) do nothing;
 insert into mixers (id, name, stock, sort) values
   ('z0','קולה',30,0), ('z1','זירו',30,1), ('z2','סודה',30,2), ('z3','טוניק',30,3), ('z4','מיץ תפוזים',50,4), ('z5','חמוציות',30,5), ('z6','לימונדה',30,6)
 on conflict (id) do nothing;
