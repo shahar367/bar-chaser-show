@@ -67,7 +67,7 @@ update products set cup = 'cold' where id in ('gs','mk','sg','mv','mg','ma','mj'
 update products set cup = 'shot' where id in ('cv','cg','ca') and cup is null;
 -- אוכל: בקערה חד״פ, בלי מיקסר
 insert into products (id, name, cat, price, stock, mix, sort) values
-  ('nn','נאצ׳וס','אוכל',10,25,false,12), ('np','פיצוחי מנצ׳יז','אוכל',8,25,false,13)
+  ('nn','נאצ׳וס','מנצ׳יז',10,25,false,40), ('np','פיצוחי מנצ׳יז','מנצ׳יז',8,25,false,41)
 on conflict (id) do nothing;
 update products set cup = 'bowl_l' where id = 'nn' and cup is null;
 update products set cup = 'bowl_s' where id = 'np' and cup is null;
