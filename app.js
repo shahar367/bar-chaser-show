@@ -45,7 +45,7 @@
     const nav = $('#cats'), on = nav && catSel && nav.querySelector('.on'); // הכפתור הנבחר נשאר בטווח הראייה
     if (on) nav.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - (nav.getBoundingClientRect().left + nav.clientWidth / 2);
     const t = sum(), n = count();
-    $('#tot').innerHTML = n ? `${t} ₪<small>${n} משקאות</small>` : '<small>ההזמנה ריקה</small>';
+    $('#tot').innerHTML = n ? `${t} ₪<small>${n} פריטים</small>` : '<small>ההזמנה ריקה</small>';
     $('#go').disabled = !t || !settings.is_open;
   }
 
