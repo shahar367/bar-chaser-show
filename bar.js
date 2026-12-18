@@ -18,6 +18,10 @@
   const mixName = id => (mixers.find(z => z.id === id) || {}).name || 'נמחק';
   const srcName = id => (spirits.find(s => s.id === id) || {}).name || 'נמחק';
   const r2 = n => Math.round(n * 100) / 100;
+  // פריט שיש לו קנייה: המלאי והעלות מחושבים מהקניות ולא נערכים ידנית
+  const bought = k => !!(priv.buy[k] && priv.buy[k].n > 0);
+  const lockP = m => bought(m.src ? 's:' + m.src : 'p:' + m.id);
+  const auto = ' <span class="note">· מהקניות</span>';
   // קטגוריות: לפי סדר המשקאות, ועוד קטגוריות חדשות שעוד ריקות
   const catList = () => [...new Set([...menu.map(m => m.cat), ...priv.cats])];
 
@@ -87,23 +91,23 @@
   function menuView() {
     const cl = [...new Set(menu.map(m => m.cat))];
     const cupCard = `<div class="sec">כוסות וקערות חד״פ</div>` + cups.map(c => `<div class="card" data-cup="${esc(c.id)}"><div class="hd"><b>${esc(CUP[c.id] || c.name)}</b><span class="note">${menu.filter(m => m.cup === c.id).length} ${isBowl(c.id) ? 'פריטים' : 'משקאות'}</span></div>
-      <div class="g"><label>עלות ליחידה ₪${fill(priv.cupCosts[c.id])}<input data-cupc="1" type="number" inputmode="decimal" step="0.1" value="${priv.cupCosts[c.id] || 0}"></label><label>מלאי (${isBowl(c.id) ? 'קערות' : 'כוסות'})${fill(c.stock)}${stepper('cs', c.stock)}</label></div></div>`).join('') +
+      <div class="g">${bought('c:' + c.id) ? `<label>עלות ליחידה ₪${auto}<input disabled value="${priv.cupCosts[c.id] || 0}" title="מחושב מהקניות"></label><label>מלאי (${isBowl(c.id) ? 'קערות' : 'כוסות'})${auto}<input disabled value="${c.stock}" title="מחושב מהקניות"></label>` : `<label>עלות ליחידה ₪${fill(priv.cupCosts[c.id])}<input data-cupc="1" type="number" inputmode="decimal" step="0.1" value="${priv.cupCosts[c.id] || 0}"></label><label>מלאי (${isBowl(c.id) ? 'קערות' : 'כוסות'})${fill(c.stock)}${stepper('cs', c.stock)}</label>`}</div></div>`).join('') +
       `<p class="note">כל משקה או פריט אוכל שנמכר מוסיף לעלות את הכוס או הקערה שלו ומוריד אחת מהמלאי כשמסמנים שולם. מלאי כוסות וקערות לא חוסם הזמנות.</p>`;
     return cupCard + cl.map(c => `<div class="sec">${esc(c)}</div>` + menu.filter(m => m.cat === c).map(m => `
       <div class="card${m.hide ? ' off' : ''}" data-id="${esc(m.id)}"><div class="hd"><b>${esc(m.name)}</b>${m.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${m.hide ? 'מוסתר' : 'מוצג'}</span>
         <button class="sw${m.hide ? '' : ' on'}" data-hide="1" role="switch" aria-checked="${!m.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-del="1" aria-label="מחיקה">×</button></div>
       <div class="g"><label>שם<input data-f="name" value="${esc(m.name)}"></label><label>קטגוריה<select data-f="cat">${catList().map(c => `<option${c === m.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <label>מחיר ₪${m.zsrc ? fill(m.price) : ''}<input data-f="price" type="number" inputmode="decimal" value="${m.price}"></label>${m.zsrc ? `<label>עלות למנה ₪${fill(priv.mixCosts[m.zsrc])}<input disabled value="${priv.mixCosts[m.zsrc] || 0}" title="נלקח מעלות המיקסר"></label>
-        <label class="w">מלאי: משותף עם המיקסר ${esc(mixName(m.zsrc))} (${(mixers.find(z => z.id === m.zsrc) || {}).stock || 0} מנות). עלות ומלאי נערכים בלשונית מיקסרים.</label>` : `<label>עלות למנה ₪${fill(priv.costs[m.id])}<input data-cost="1" type="number" inputmode="decimal" value="${priv.costs[m.id] || 0}"></label>
-        ${m.src ? `<label class="w">מלאי: מבקבוקי ${esc(srcName(m.src))}, משותפים למיקס ולצ׳ייסר. ${m.ml} מ״ל למנה, נשארו ${m.stock} מנות. מתעדכן מלשונית קניות.</label>` : `<label>מלאי (מנות)${fill(m.stock)}${stepper('st', m.stock)}</label>`}`}
+        <label class="w">מלאי: משותף עם המיקסר ${esc(mixName(m.zsrc))} (${(mixers.find(z => z.id === m.zsrc) || {}).stock || 0} מנות). עלות ומלאי נערכים בלשונית מיקסרים.</label>` : `${lockP(m) ? `<label>עלות למנה ₪${auto}<input disabled value="${priv.costs[m.id] || 0}" title="מחושב מהקניות"></label>` : `<label>עלות למנה ₪${fill(priv.costs[m.id])}<input data-cost="1" type="number" inputmode="decimal" value="${priv.costs[m.id] || 0}"></label>`}
+        ${m.src ? `<label class="w">מלאי: מבקבוקי ${esc(srcName(m.src))}, משותפים למיקס ולצ׳ייסר. ${m.ml} מ״ל למנה, נשארו ${m.stock} מנות. מתעדכן מלשונית קניות.</label>` : lockP(m) ? `<label>מלאי (מנות)${auto}<input disabled value="${m.stock}" title="מחושב מהקניות"></label>` : `<label>מלאי (מנות)${fill(m.stock)}${stepper('st', m.stock)}</label>`}`}
         <label>${isBowl(m.cup) || (m.cat === 'אוכל' || m.cat === 'מנצ׳יז') ? 'קערה חד״פ' : 'כוס חד״פ'}<select data-f="cup">${[['', 'בלי כוס או קערה'], ...Object.entries(CUP)].map(([k, n]) => `<option value="${k}"${(m.cup || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
         ${m.zsrc ? '' : `<label class="w" style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--txt)"><input type="checkbox" data-f="mix" ${m.mix ? 'checked' : ''} style="width:22px;height:22px;min-height:0"> מיקס: הלקוח בוחר מיקסר</label>`}</div></div>`).join('')).join('') +
-      `<button class="big full" id="newi">+ משקה חדש</button><p class="note">שינוי נשמר מיד ומופיע אצל הלקוח. המלאי יורד לבד כשמסמנים "שולם".</p>`;
+      `<button class="big full" id="newi">+ משקה חדש</button><p class="note">שינוי נשמר מיד ומופיע אצל הלקוח. המלאי יורד לבד כשמסמנים "שולם". מלאי ועלות שמסומנים "מהקניות" משתנים רק בלשונית קניות.</p>`;
   }
   function mixView() {
     return mixers.map(z => `<div class="card${z.hide ? ' off' : ''}" data-z="${esc(z.id)}"><div class="hd"><b>${esc(z.name)}</b>${z.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${z.hide ? 'מוסתר' : 'מוצג'}</span>
       <button class="sw${z.hide ? '' : ' on'}" data-zh="1" role="switch" aria-checked="${!z.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-zd="1" aria-label="מחיקה">×</button></div>
-      <div class="g"><label>שם<input data-zf="name" value="${esc(z.name)}"></label><label>מלאי (מנות)${stepper('zs', z.stock)}</label><label>עלות ליחידה ₪ (לשתייה קלה)${fill(priv.mixCosts[z.id])}<input data-zc="1" type="number" inputmode="decimal" step="0.1" value="${priv.mixCosts[z.id] || 0}"></label></div></div>`).join('') +
+      <div class="g"><label>שם<input data-zf="name" value="${esc(z.name)}"></label>${bought('z:' + z.id) ? `<label>מלאי (מנות)${auto}<input disabled value="${z.stock}" title="מחושב מהקניות"></label><label>עלות למנה ₪${auto}<input disabled value="${priv.mixCosts[z.id] || 0}" title="מחושב מהקניות"></label>` : `<label>מלאי (מנות)${stepper('zs', z.stock)}</label><label>עלות ליחידה ₪ (לשתייה קלה)${fill(priv.mixCosts[z.id])}<input data-zc="1" type="number" inputmode="decimal" step="0.1" value="${priv.mixCosts[z.id] || 0}"></label>`}</div></div>`).join('') +
       `<button class="big full" id="newz">+ מיקסר חדש</button><p class="note">מיקסר חדש מופיע מיד בבחירה של כל המיקסים. כל כוס מיקס מורידה מנה אחת מהמיקסר. שתייה קלה משתמשת באותו מלאי ובעלות שכאן.</p>`;
   }
   // ---------- קניות: מה שנקנה ובכמה → מלאי ועלות למנה, מחושבים לבד ----------
