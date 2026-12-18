@@ -108,6 +108,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1p
 .bx{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mut);font-size:16px;flex:none;display:grid;place-items:center;padding:0}.bx:hover{color:var(--bad);border-color:var(--bad)}
 .bl{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px}.bl input{background:var(--card);min-height:42px;padding:8px 10px}
 .blt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.bnm{flex:1;min-width:0;min-height:36px!important;padding:6px 10px!important;font-size:13px}
 .g3{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.g3 label{font-size:12px;font-weight:500;color:var(--mut);display:grid;gap:4px}
 .seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}.seg button{border:0;background:transparent;color:var(--mut);font:500 13px Heebo,sans-serif;padding:6px 14px;border-radius:9px;min-height:0}.seg button.on{background:var(--acc);color:var(--on);font-weight:700}
 .lnk{border:0;background:none;color:var(--acc);font:700 14px Heebo,sans-serif;padding:10px 2px 2px;min-height:0}

@@ -140,16 +140,20 @@
   }
   const pend = {}; // שורות שנוספו ועוד לא מולאו
   const uOf = (r, l) => r.kind === 'z' ? (l.u || (r.can ? 'can' : 'l')) : null;
-  const newLine = (r, i) => ({ n: 0, size: r.kind === 'z' ? 1.5 : r.dsize, price: 0, ...(r.kind === 'z' ? { u: (r.can ? !i : !!i) ? 'can' : 'l' } : {}) });
+  const newLine = (r, i) => { const u = r.kind === 'z' ? ((r.can ? !i : !!i) ? 'can' : 'l') : null; return { n: 0, size: u === 'can' ? 330 : u ? 1.5 : r.dsize, price: 0, ...(u ? { u } : {}) }; };
+  const sizeLbl = (r, u) => u === 'can' ? 'מ״ל לפחית' : u ? 'ליטר לבקבוק' : r.size;
+  const sizeDef = (r, u) => u === 'can' ? 330 : u ? 1.5 : r.dsize;
   function lineHtml(r, l, i, cnt) {
-    const u = uOf(r, l), num = (a, v, ph) => `<input ${a}="1" type="number" inputmode="decimal" min="0" value="${v}"${ph ? ' placeholder="0"' : ''}>`;
-    const top = u || cnt > 1 ? `<div class="blt">${u ? `<div class="seg" role="group" aria-label="סוג"><button data-bseg="can" class="${u === 'can' ? 'on' : ''}">פחיות</button><button data-bseg="l" class="${u === 'l' ? 'on' : ''}">בקבוקים</button></div>` : `<span class="note">שורה ${i + 1}</span>`}${cnt > 1 ? `<button class="bx" data-bldel="${i}" aria-label="הסרת השורה">×</button>` : ''}</div>` : '';
-    return `<div class="bl" data-li="${i}"${u ? ` data-u="${u}"` : ''}>${top}<div class="g3"><label>${u ? (u === 'can' ? 'פחיות' : 'בקבוקים') : r.unit}${num('data-bn', l.n || '', 1)}</label>${(u ? u === 'l' : r.size) ? `<label>${r.size}${num('data-bs', l.size || r.dsize)}</label>` : ''}<label>מחיר כולל ₪${num('data-bp', l.price || '', 1)}</label></div></div>`;
+    const u = uOf(r, l), num = (a, v, ph, x = '') => `<input ${a}="1"${x} type="number" inputmode="decimal" min="0" value="${v}"${ph ? ' placeholder="0"' : ''}>`;
+    const sz = (u && l.size > 0 && (u === 'can') === (l.size > 20)) ? l.size : sizeDef(r, u); // גודל ישן ביחידה אחרת: לברירת המחדל
+    const top = `<div class="blt">${u ? `<div class="seg" role="group" aria-label="סוג"><button data-bseg="can" class="${u === 'can' ? 'on' : ''}">פחיות</button><button data-bseg="l" class="${u === 'l' ? 'on' : ''}">בקבוקים</button></div>` : ''}<input data-bnm="1" class="bnm" type="text" maxlength="30" value="${esc(l.nm || '')}" placeholder="שם הסוג או הגודל (לא חובה)" aria-label="שם">${cnt > 1 ? `<button class="bx" data-bldel="${i}" aria-label="הסרת השורה">×</button>` : ''}</div>`;
+    return `<div class="bl" data-li="${i}"${u ? ` data-u="${u}"` : ''}>${top}<div class="g3"><label>${u ? (u === 'can' ? 'פחיות' : 'בקבוקים') : r.unit}${num('data-bn', l.n || '', 1)}</label>${(u || r.size) ? `<label>${sizeLbl(r, u)}${num('data-bs', u ? sz : (l.size || r.dsize), 0, u ? ` data-bsu="${u}"` : '')}</label>` : ''}<label>מחיר כולל ₪${num('data-bp', l.price || '', 1)}</label></div></div>`;
   }
   function readLines(bt, r) {
     return [...bt.querySelectorAll('[data-li]')].map(g => { const v = a => { const i = g.querySelector(`[${a}]`); return i ? Math.max(0, parseFloat(i.value) || 0) : null; };
-      const u = g.dataset.u || null;
-      return { n: v('data-bn'), size: (u ? u === 'l' : r.size) ? (v('data-bs') || (u ? 1.5 : r.dsize)) : 1, price: v('data-bp') || 0, ...(u ? { u } : {}) }; });
+      const u = g.dataset.u || null, si = g.querySelector('[data-bs]'), nm = (g.querySelector('[data-bnm]') || {}).value || '';
+      const size = !(u || r.size) ? 1 : (u && si && si.dataset.bsu !== u) ? sizeDef(r, u) : (v('data-bs') || sizeDef(r, u));
+      return { n: v('data-bn'), size, price: v('data-bp') || 0, ...(u ? { u } : {}), ...(nm.trim() ? { nm: nm.trim().slice(0, 30) } : {}) }; });
   }
   function commitLines(r, ls) {
     const good = ls.filter(l => l.n > 0 && l.size > 0); pend[r.k] = ls.filter(l => !(l.n > 0));
