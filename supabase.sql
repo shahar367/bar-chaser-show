@@ -63,7 +63,8 @@ insert into mixers (id, name, stock, sort) values
 on conflict (id) do nothing;
 insert into cups (id, name, stock, sort) values ('shot','צ׳ייסר',45,1), ('cold','קר',300,2), ('hot','חם',0,3),
   ('bowl_s','קערה קטנה',45,4), ('bowl_l','קערה גדולה',25,5) on conflict (id) do nothing;
-update products set cup = 'cold' where id in ('gs','mk','sg','mv','mg','ma','mj','mc') and cup is null;
+update products set cup = 'cold' where id in ('gs','mk','mv','mg','ma','mj','mc') and cup is null;
+update products set cup = 'hot' where id = 'sg' and cup is null;  -- סנגריה חמה
 update products set cup = 'shot' where id in ('cv','cg','ca') and cup is null;
 -- יין לכוס: 5 כוסות מבקבוק
 insert into products (id, name, cat, price, stock, mix, sort, cup) values
