@@ -368,13 +368,14 @@ ${buyImpCard()}
     const open = orders.filter(o => !o.cancelled_at && !o.served_at).length, inn = paidOrders().reduce((a, o) => a + o.total, 0);
     const low = menu.filter(m => !m.hide && !m.zsrc && !m.src && m.stock <= 5).length + spirits.filter(s => menu.some(m => m.src === s.id && !m.hide && m.stock <= 5)).length + mixers.filter(z => !z.hide && z.stock <= 5).length;
     const focusQ = document.activeElement && document.activeElement.id === 'q', focusF = document.activeElement && document.activeElement.id === 'fq';
-    $('#view').innerHTML = `<div class="topbar"><button class="oc ${settings.is_open ? 'open' : 'shut'}" id="toggle">${settings.is_open ? '● פתוח להזמנות' : '● סגור להזמנות'}</button><a class="chip" href="./" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;height:40px;text-decoration:none">צד לקוח ↗</a></div>
+    $('#view').innerHTML = `<div class="topbar"><button class="oc ${settings.is_open ? 'open' : 'shut'}" id="toggle">${settings.is_open ? '● פתוח להזמנות' : '● סגור להזמנות'}</button><a class="chip" href="./" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;height:40px;text-decoration:none">צד לקוח</a></div>
       ${defaultPin ? '<div class="warn">ה-PIN עדיין ברירת המחדל. להחליף בלשונית "ביט והגדרות".</div>' : ''}
       ${!settings.bit_phone && !settings.bit_link ? '<div class="warn">עוד לא הוזן ביט: הלקוחות יכולים לשלם רק במזומן.</div>' : ''}
       <div class="stats"><div><b>${open}</b><span>הזמנות פתוחות</span></div><div><b>${ils(inn)}</b><span>נכנס עד עכשיו</span></div><div><b style="color:${low ? 'var(--bad)' : 'var(--ok)'}">${low}</b><span>כמעט נגמרים</span></div></div>
       <div class="tabs mtabs">${T.map(t => `<button class="chip${t[0] === tab ? ' on' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>
       ${'mxb'.includes(tab) ? `<input id="fq" type="search" class="fq" placeholder="חיפוש פריט..." value="${esc(fq)}" autocomplete="off">` : ''}
       ${tab === 'o' ? ordersView() : tab === 'm' ? menuView() : tab === 'x' ? mixView() : tab === 'b' ? buyView() : tab === 'k' ? catView() : tab === 'p' ? calcView() : tab === 'r' ? sumView() : setView()}`;
+    { const mt = $('.mtabs'), on = mt && mt.querySelector('.on'); if (on) mt.scrollLeft += on.getBoundingClientRect().left - mt.getBoundingClientRect().left - (mt.clientWidth - on.offsetWidth) / 2; }
     if (focusQ) { const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
     if ('mxb'.includes(tab)) { applyFq(); if (focusF) { const q = $('#fq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }

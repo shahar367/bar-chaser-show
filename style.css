@@ -63,8 +63,8 @@ button:focus-visible,.row:focus-visible,input:focus-visible{outline:2px solid va
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.stats b{display:block;font-size:22px;color:var(--ink);line-height:1.2}.stats span{font-size:12px;color:var(--mut)}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:14px 0 10px;padding:4px 0;align-items:center}
 .tabs .chip{flex:none;font-size:14px;height:40px;min-height:0;display:inline-flex;align-items:center}
-.mtabs{position:sticky;top:0;z-index:5;background:var(--bg);margin:10px -16px;padding:10px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));overflow:visible}
-.mtabs .chip{justify-content:center;width:100%}
+.mtabs{position:sticky;top:0;z-index:5;background:var(--bg);margin:10px -16px;padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}.mtabs::-webkit-scrollbar{display:none}
+.mtabs .chip{flex:none;height:42px;padding:0 18px;border-radius:21px;font-size:15px;font-weight:700}
 .tabs input{height:40px;min-height:0}
 .topbar{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:10px}
 .oc{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:22px;font-weight:900;border:2px solid;background:none}
@@ -103,7 +103,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1p
 /* חיפוש */
 .fq{margin:10px 0 4px;border-radius:22px;padding-inline:16px}
 /* קניות */
-.btop{display:flex;align-items:center;gap:12px;justify-content:space-between}.btop b{font-size:24px;color:var(--ink);display:block;line-height:1.2}.btop .big{flex:none;padding:0 16px}
+.btop{display:flex;flex-direction:column;align-items:stretch;gap:12px}.btop b{font-size:24px;color:var(--ink);display:block;line-height:1.2}.btop .big{padding:0 16px;text-align:center;justify-content:center}
 .bc .hd{margin-bottom:10px}.pill{font-size:12px;padding:3px 10px;border-radius:12px;background:var(--bg2);color:var(--mut);border:1px solid var(--line)}.bc.on .pill{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .bx{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mut);font-size:16px;flex:none;display:grid;place-items:center;padding:0}.bx:hover{color:var(--bad);border-color:var(--bad)}
 .bl{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px}.bl input{background:var(--card);min-height:42px;padding:8px 10px}
