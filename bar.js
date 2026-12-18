@@ -90,12 +90,39 @@
       <div class="ogrid">${list.map(oCard).join('')}</div>${list.length ? '' : `<p class="note">${search ? 'אין הזמנה עם המספר הזה' : 'אין הזמנות פתוחות'}</p>`}`;
   }
   const stepper = (attr, val) => `<div class="stk"><button class="x" data-${attr}="-1" aria-label="פחות">−</button><input type="number" inputmode="numeric" value="${val}" data-${attr}v="1"><button class="x" data-${attr}="1" aria-label="עוד">+</button></div>`;
+  // ייבוא מקובץ: שם + מחיר מכירה (ועלות למנה, רק לפריט שלא נקנה). קודם תצוגה מקדימה, ואז עדכון
+  let imp = null;
+  const nrm = x => String(x || '').replace(/["'׳״()\-–_.]/g, ' ').replace(/מיקס|בקבוק|פחית|\d+\s*(מ ל|ל|מל)\b/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const numv = x => { const v = parseFloat(String(x || '').replace(/[^\d.]/g, '')); return v > 0 ? v : null; };
+  function parseImp(txt) {
+    const rows = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (!rows.length) return { ok: [], miss: [] };
+    const dl = ['\t', '|', ';', ','].find(d => rows[0].includes(d)) || ',';
+    const cells = rows.map(l => l.split(dl).map(c => c.trim().replace(/^"|"$/g, '')));
+    const h = cells[0], hasH = h.every(c => numv(c) == null);
+    const col = re => hasH ? h.findIndex(c => re.test(c)) : -1;
+    let ni = col(/שם|משקה|מוצר|פריט/), pi = col(/מכירה/), ci = col(/עלות/);
+    if (pi < 0) pi = hasH ? h.findIndex((c, i) => /מחיר/.test(c) && i !== ci) : -1;
+    if (ni < 0) ni = 0; if (pi < 0) pi = (cells[hasH ? 1 : 0] || []).findIndex((c, i) => i !== ni && i !== ci && numv(c) != null);
+    const ok = [], miss = [];
+    for (const r of cells.slice(hasH ? 1 : 0)) { const nm = r[ni], k = nrm(nm); if (!k) continue;
+      let ms = menu.filter(m => nrm(m.name) === k); if (ms.length !== 1) ms = menu.filter(m => nrm(m.name).includes(k) || k.includes(nrm(m.name)));
+      const price = pi >= 0 ? numv(r[pi]) : null, cost = ci >= 0 ? numv(r[ci]) : null;
+      if (ms.length === 1 && (price || cost)) ok.push({ m: ms[0], nm, price, cost: cost && !lockP(ms[0]) ? cost : null, lock: cost && lockP(ms[0]) }); else miss.push(nm); }
+    return { ok, miss };
+  }
+  function impCard() {
+    const t = imp ? (imp.ok.length ? `<table><tr><th>בקובץ</th><th>פריט</th><th>מחיר</th><th>עלות</th></tr>${imp.ok.map(x => `<tr><td>${esc(x.nm)}</td><td>${esc(x.m.name)}</td><td>${x.price ? `${x.m.price} ← <b>${x.price}</b>` : '-'}</td><td>${x.cost ? `<b>${x.cost}</b>` : x.lock ? 'מהקניות' : '-'}</td></tr>`).join('')}</table>
+      <button class="big full" id="impok" style="margin-top:10px">עדכון ${imp.ok.length} פריטים</button>` : '<p class="note">לא נמצאה אף שורה שמתאימה לפריט בתפריט.</p>') + (imp.miss.length ? `<p class="note">לא הותאמו: ${imp.miss.map(esc).join(', ')}</p>` : '') : '';
+    return `<div class="card"><div class="hd"><b>ייבוא מחירים מקובץ</b></div><p class="note">קובץ CSV (למשל הורדה מגוגל שיטס) או הדבקה: עמודת שם ועמודת מחיר מכירה, ועלות למנה אם יש. עלות של פריט שנקנה נשארת לפי הקניות.</p>
+      <input type="file" id="impf" accept=".csv,.tsv,.txt,text/csv,text/plain"><textarea id="impt" rows="3" placeholder="או להדביק כאן שורות מהגיליון" style="margin-top:8px"></textarea>
+      <button class="big full" id="impgo" style="margin-top:8px">קריאה והתאמה</button>${t}</div>`;
+  }
   function menuView() {
     const cl = [...new Set(menu.map(m => m.cat))];
     const cupCard = `<div class="sec">כוסות וקערות חד״פ</div>` + cups.map(c => `<div class="card" data-cup="${esc(c.id)}"><div class="hd"><b>${esc(CUP[c.id] || c.name)}</b><span class="note">${menu.filter(m => m.cup === c.id).length} ${isBowl(c.id) ? 'פריטים' : 'משקאות'}</span></div>
       <div class="g">${bought('c:' + c.id) ? `<label>עלות ליחידה ₪${auto}<input disabled value="${priv.cupCosts[c.id] || 0}" title="מחושב מהקניות"></label><label>מלאי (${isBowl(c.id) ? 'קערות' : 'כוסות'})${auto}<input disabled value="${c.stock}" title="מחושב מהקניות"></label>` : `<label>עלות ליחידה ₪${fill(priv.cupCosts[c.id])}<input data-cupc="1" type="number" inputmode="decimal" step="0.1" value="${priv.cupCosts[c.id] || 0}"></label><label>מלאי (${isBowl(c.id) ? 'קערות' : 'כוסות'})${fill(c.stock)}${stepper('cs', c.stock)}</label>`}</div></div>`).join('') +
       `<p class="note">כל משקה או פריט אוכל שנמכר מוסיף לעלות את הכוס או הקערה שלו ומוריד אחת מהמלאי כשמסמנים שולם. מלאי כוסות וקערות לא חוסם הזמנות.</p>`;
-    return cupCard + cl.map(c => `<div class="sec">${esc(c)}</div>` + menu.filter(m => m.cat === c).map(m => `
+    return impCard() + cupCard + cl.map(c => `<div class="sec">${esc(c)}</div>` + menu.filter(m => m.cat === c).map(m => `
       <div class="card${m.hide ? ' off' : ''}" data-id="${esc(m.id)}"><div class="hd"><b>${esc(m.name)}</b>${m.stock <= 0 ? '<span class="note" style="color:var(--bad)">אזל</span>' : ''}<span class="note">${m.hide ? 'מוסתר' : 'מוצג'}</span>
         <button class="sw${m.hide ? '' : ' on'}" data-hide="1" role="switch" aria-checked="${!m.hide}" aria-label="הצגה ללקוח"></button><button class="x del" data-del="1" aria-label="מחיקה">×</button></div>
       <div class="g"><label>שם<input data-f="name" value="${esc(m.name)}"></label><label>קטגוריה<select data-f="cat">${catList().map(c => `<option${c === m.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
@@ -340,6 +367,9 @@
   }
 
   document.addEventListener('click', e => {
+    if (e.target.id === 'impgo') { imp = parseImp($('#impt').value); render(); return; }
+    if (e.target.id === 'impok' && imp) { const L = imp.ok; imp = null; act(async () => { for (const x of L) if (x.price) await DB.bar.saveProduct(pin, { ...x.m, price: x.price });
+      if (L.some(x => x.cost)) await savePriv(p => { L.forEach(x => { if (x.cost) p.costs[x.m.id] = x.cost; }); }); }, 'עודכן'); return; }
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (d.k) {
       if (d.k === 'del') typed = typed.slice(0, -1); else if (d.k === 'ok') { if (typed) tryPin(typed); return; } else if (typed.length < 8) typed += d.k;
@@ -395,6 +425,7 @@
   });
   document.addEventListener('change', e => {
     const s = e.target, d = s.dataset;
+    if (s.id === 'impf' && s.files[0]) { s.files[0].text().then(x => { imp = parseImp(x); render(); }); return; }
     const mt = s.closest('[data-id]'), m = mt && menu.find(x => x.id === mt.dataset.id), zt = s.closest('[data-z]'), z = zt && mixers.find(x => x.id === zt.dataset.z);
     const ct = s.closest('[data-cup]'), cu = ct && cups.find(x => x.id === ct.dataset.cup);
     if (d.cupc && cu) { const v = Math.max(0, parseFloat(s.value) || 0); savePriv(p => { p.cupCosts[cu.id] = v; }).then(() => { toast('נשמר'); render(); }); return; }
