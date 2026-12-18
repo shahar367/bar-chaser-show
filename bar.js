@@ -143,8 +143,9 @@
   function chkUrl() {
     const out = [];
     buyRows().forEach(([t, rs]) => rs.filter(r => bought(r.k)).forEach(r => {
-      const ls = BL(priv.buy[r.k]).map(l => { const u = uOf(r, l); return `${l.nm ? l.nm + ': ' : ''}${l.n} ${u ? (u === 'can' ? 'פחיות' : 'בקבוקים') : r.unit}${(u || r.size) ? ` × ${l.size} ${u ? (u === 'can' ? 'מ״ל' : 'ליטר') : r.size}` : ''}, ${l.price} ₪`; });
-      out.push(`- ${r.name}: ${ls.join(' + ')} → ${buyNow(r).split('. ')[0]}`); }));
+      const ls = BL(priv.buy[r.k]).map(l => { const u = uOf(r, l); return `${l.nm ? l.nm + ' ' : ''}${l.n}${u === 'can' ? ' פחיות' : (u || r.size) ? '×' + l.size + (u ? 'ל' : r.kind === 's' ? 'מ״ל' : '') : ''} ${l.price}₪`; });
+      const st = r.kind === 's' ? (spirits.find(x => x.id === r.id) || { ml: 0 }).ml + 'מ״ל' : (r.kind === 'p' ? (menu.find(x => x.id === r.id) || {}) : r.kind === 'z' ? (mixers.find(x => x.id === r.id) || {}) : (cups.find(x => x.id === r.id) || {})).stock;
+      out.push(`${r.name}: ${ls.join(' + ')} → מלאי ${st}`); }));
     const L = leftover();
     const q = `תבדוק לי את הקניות של מנדו בר מול מחשבון הבר: ${CALC_URL}\nהאם הכמויות, המלאי והעלות למנה מתאימים למחשבון? מה חסר או עודף לאירוע?\n\nסה״כ קניות ${Math.round(L.spent)} ₪, נשאר בבר ${Math.round(L.left)} ₪.\n${out.join('\n')}`;
     return 'https://claude.ai/new?q=' + encodeURIComponent(q);
