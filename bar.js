@@ -138,6 +138,17 @@
     if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id) || {}; return `מלאי ${z.stock} מנות · עלות ${r2(priv.mixCosts[r.id] || 0)} ₪ למנה`; }
     const c = cups.find(x => x.id === r.id) || {}; return `מלאי ${c.stock} · עלות ${r2(priv.cupCosts[r.id] || 0)} ₪ ליחידה`;
   }
+  // כפתור בדיקה: פותח שיחה עם Claude עם בקשה לבדוק את הקניות מול מחשבון הבר
+  const CALC_URL = 'https://claude.ai/artifact/1Rzxce8EaBMHVMfMnSTnn9';
+  function chkUrl() {
+    const out = [];
+    buyRows().forEach(([t, rs]) => rs.filter(r => bought(r.k)).forEach(r => {
+      const ls = BL(priv.buy[r.k]).map(l => { const u = uOf(r, l); return `${l.nm ? l.nm + ': ' : ''}${l.n} ${u ? (u === 'can' ? 'פחיות' : 'בקבוקים') : r.unit}${(u || r.size) ? ` × ${l.size} ${u ? (u === 'can' ? 'מ״ל' : 'ליטר') : r.size}` : ''}, ${l.price} ₪`; });
+      out.push(`- ${r.name}: ${ls.join(' + ')} → ${buyNow(r).split('. ')[0]}`); }));
+    const L = leftover();
+    const q = `תבדוק לי את הקניות של מנדו בר מול מחשבון הבר: ${CALC_URL}\nהאם הכמויות, המלאי והעלות למנה מתאימים למחשבון? מה חסר או עודף לאירוע?\n\nסה״כ קניות ${Math.round(L.spent)} ₪, נשאר בבר ${Math.round(L.left)} ₪.\n${out.join('\n')}`;
+    return 'https://claude.ai/new?q=' + encodeURIComponent(q);
+  }
   const pend = {}; // שורות שנוספו ועוד לא מולאו
   const uOf = (r, l) => r.kind === 'z' ? (l.u || (r.can ? 'can' : 'l')) : null;
   const newLine = (r, i) => { const u = r.kind === 'z' ? ((r.can ? !i : !!i) ? 'can' : 'l') : null; return { n: 0, size: u === 'can' ? 330 : u ? 1.5 : r.dsize, price: 0, ...(u ? { u } : {}) }; };
@@ -172,7 +183,7 @@
   const spent0 = ls => ls.reduce((a, l) => a + (l.price || 0), 0);
   function buyView() {
     const L = leftover();
-    return `<div class="card btop"><div><div class="note">סה״כ קניות</div><b>${ils(L.spent)}</b><div class="note">נשאר בבר עכשיו: ${ils(L.left)}</div></div><button class="big" data-t="p">למחשבון הרווח ←</button></div>
+    return `<div class="card btop"><div><div class="note">סה״כ קניות</div><b>${ils(L.spent)}</b><div class="note">נשאר בבר עכשיו: ${ils(L.left)}</div></div><a class="big" href="${esc(chkUrl())}" target="_blank" rel="noopener">לבדיקה מול מחשבון הבר ←</a></div>
       <p class="note">ממלאים מה קנית ובכמה (מחיר כולל לכל השורה). המלאי והעלות למנה מחושבים לבד, פחות מה שכבר נמכר, ונכנסים למחשבון ולסיכום. הצ׳ייסר החינמי בכניסה לא כאן.</p>` +
       buyRows().map(([title, rows]) => `<div class="sec">${esc(title)}</div>` + rows.map(r => { const b = priv.buy[r.k], on = tN(b) > 0, ls = BL(b).concat(pend[r.k] || []); if (!ls.length) ls.push(newLine(r, 0));
         return `<div class="card bc${on ? ' on' : ''}" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="pill">${on ? 'נקנה' : 'לא נקנה'}</span>${on ? '<button class="bx" data-bdel="1" aria-label="הסרה מהקניות" title="הסרה מהקניות">×</button>' : ''}</div>
