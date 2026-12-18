@@ -156,14 +156,14 @@
   const uOf = (r, l) => r.mode !== 'bc' ? null : l.u || (l.nm && /פחית/.test(l.nm) ? 'can' : l.nm && /בקבוק/.test(l.nm) ? 'l' : r.can ? 'can' : 'l');
   const SZ = (r, u) => r.mode === 'sp' ? [700, 750, 1000, 500] : r.mode === 'w' ? [5, 10] : r.mode === 'sg' ? [30, 15] : u === 'can' ? [330, 250, 500] : r.kind === 'z' ? [1500, 1000, 2000, 500] : [330, 500];
   const szTxt = (r, v) => r.mode === 'w' ? (v === 5 ? '750 מ״ל · 5 כוסות' : v === 10 ? '1.5 ל׳ · 10 כוסות' : v + ' כוסות') : r.mode === 'sg' ? v + ' כוסות' : v >= 1000 ? (v / 1000) + ' ל׳' : v + ' מ״ל';
-  const szOf = (r, l, u) => { const L = SZ(r, u); if (r.mode === 'u') return 1; const v = r.mode === 'bc' || r.mode === 'sp' ? ML(l.size) : l.size;
+  const szOf = (r, l, u) => { const L = SZ(r, u); if (r.mode === 'u') return 1; const v = r.mode === 'sp' || (r.mode === 'bc' && r.kind === 'z' && u === 'l') ? ML(l.size) : l.size;
     if (r.mode === 'bc' && (!(v >= 100) || (u === 'can' && v > 1000))) return L[0]; return v > 0 ? v : L[0]; };
   const port = (r, l) => { const u = uOf(r, l); return r.mode === 'u' ? l.n : r.mode === 'bc' ? (u === 'can' || r.kind !== 'z' ? l.n : l.n * ML(l.size) / 150) : r.mode === 'sp' ? l.n * ML(l.size) : l.n * l.size; };
   const newLine = (r, u) => { u = r.mode === 'bc' ? (u || (r.can ? 'can' : 'l')) : null; return { n: 0, size: r.mode === 'u' ? 1 : SZ(r, u)[0], price: 0, ...(u ? { u } : {}) }; };
   const TY = { can: 'פחית', l: 'בקבוק' };
   function lineHtml(r, l, i, cnt) {
     const u = uOf(r, l), sz = szOf(r, l, u), L = SZ(r, u), opts = L.includes(sz) ? L : L.concat(sz);
-    const p = l.n > 0 ? port(r, { ...l, size: sz, u }) : 0, unit = r.mode === 'sp' ? 'מ״ל' : r.kind === 's' ? '' : 'מנות';
+    const p = l.n > 0 ? port(r, { ...l, size: sz, u }) : 0, unit = r.mode === 'sp' ? 'מ״ל' : r.kind === 'c' ? 'יחידות' : 'מנות';
     const type = u ? `<div class="seg" role="group" aria-label="בקבוק או פחית"><button data-bseg="l" class="${u === 'l' ? 'on' : ''}">בקבוק</button><button data-bseg="can" class="${u === 'can' ? 'on' : ''}">פחית</button></div>`
       : `<span class="lt">${r.mode === 'u' ? 'יחידות' : r.mode === 'sg' ? 'סיר' : 'בקבוק'}</span>`;
     const size = r.mode === 'u' ? '' : `<select class="bsz" data-bs="1" data-bsu="${u || ''}" aria-label="גודל">${opts.map(v => `<option value="${v}"${v === sz ? ' selected' : ''}>${szTxt(r, v)}</option>`).join('')}<option value="o">גודל אחר…</option></select>`;
@@ -171,7 +171,7 @@
       <div class="blr">${type}${size}${cnt > 1 ? `<button class="bx" data-bldel="${i}" aria-label="הסרת השורה">×</button>` : ''}</div>
       <div class="blr"><div class="stp"><button data-bq="1" aria-label="עוד אחד">+</button><input data-bn="1" type="number" inputmode="numeric" min="0" value="${l.n || ''}" placeholder="0" aria-label="כמות"><button data-bq="-1" aria-label="אחד פחות">−</button></div>
         <div class="fx"><input data-bp="1" type="number" inputmode="decimal" min="0" value="${l.price || ''}" placeholder="0" aria-label="מחיר כולל"><span>₪ סה״כ</span></div></div>
-      ${p ? `<div class="blf">= ${Math.round(p)} ${unit}${l.price && r.mode !== 'sp' ? ` · ${r2(l.price / p)} ₪ למנה` : ''}</div>` : ''}</div>`;
+      ${p ? `<div class="blf">= ${Math.round(p)} ${unit}${l.price && r.mode !== 'sp' ? ` · ${r2(l.price / p)} ₪ ${r.kind === 'c' ? 'ליחידה' : 'למנה'}` : ''}</div>` : ''}</div>`;
   }
   function readLines(bt, r) {
     return [...bt.querySelectorAll('[data-li]')].map(g => { const v = a => { const i = g.querySelector(`[${a}]`); return i ? Math.max(0, parseFloat(i.value) || 0) : null; };
