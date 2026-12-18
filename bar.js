@@ -375,7 +375,6 @@ ${buyImpCard()}
       <div class="tabs mtabs">${T.map(t => `<button class="chip${t[0] === tab ? ' on' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>
       ${'mxb'.includes(tab) ? `<input id="fq" type="search" class="fq" placeholder="חיפוש פריט..." value="${esc(fq)}" autocomplete="off">` : ''}
       ${tab === 'o' ? ordersView() : tab === 'm' ? menuView() : tab === 'x' ? mixView() : tab === 'b' ? buyView() : tab === 'k' ? catView() : tab === 'p' ? calcView() : tab === 'r' ? sumView() : setView()}`;
-    { const mt = $('.mtabs'), on = mt && mt.querySelector('.on'); if (on) mt.scrollLeft += on.getBoundingClientRect().left - mt.getBoundingClientRect().left - (mt.clientWidth - on.offsetWidth) / 2; }
     if (focusQ) { const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
     if ('mxb'.includes(tab)) { applyFq(); if (focusF) { const q = $('#fq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
