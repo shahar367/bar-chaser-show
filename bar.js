@@ -119,12 +119,13 @@
     }));
     return { P, Z, Cu, S };
   }
+  const CAN = ['z0', 'z1', 'z2']; // קולה, זירו, סודה: פחית = מנה
   function buyRows() {
     return [
       ['אלכוהול: בקבוק משותף למיקס (60 מ״ל) ולצ׳ייסר (30 מ״ל)', spirits.map(s => ({ k: 's:' + s.id, kind: 's', id: s.id, name: s.name, unit: 'בקבוקים', size: 'מ״ל בבקבוק', dsize: 700 }))],
       ['בירה, יין, סנגריה, מנצ׳יז ועוד', menu.filter(m => !m.src && !m.zsrc && !m.mix).map(m => { if (m.id === 'sg') return { k: 'p:sg', kind: 'p', id: 'sg', name: m.name + ' (סיר כפול)', unit: 'סירים (4 בקבוקי מלבק בסיר)', size: 'כוסות חמות מסיר', dsize: 30 };
       const w = m.cat === 'סנגריה' || m.cat === 'יין'; return { k: 'p:' + m.id, kind: 'p', id: m.id, name: m.name, unit: w ? 'בקבוקי יין' : 'יחידות', size: w ? 'כוסות מבקבוק' : 'מנות מכל אחד', dsize: w ? 5 : 1 }; })],
-      ['מיקסרים ושתייה קלה (מנה = 150 מ״ל)', mixers.map(z => ({ k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name, unit: 'בקבוקים', size: 'ליטר בבקבוק', dsize: 1.5 }))],
+      ['מיקסרים ושתייה קלה (מנה = 150 מ״ל מבקבוק, או פחית שלמה)', mixers.map(z => CAN.includes(z.id) ? { k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name + ' (פחית)', unit: 'פחיות', size: null, dsize: 1, can: true } : { k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name, unit: 'בקבוקים', size: 'ליטר בבקבוק', dsize: 1.5 })],
       ['כוסות וקערות', cups.map(c => ({ k: 'c:' + c.id, kind: 'c', id: c.id, name: CUP[c.id] || c.name, unit: 'יחידות', size: null, dsize: 1 }))]
     ];
   }
@@ -138,7 +139,7 @@
   function buyView() {
     return `<p class="note">ממלאים מה קנית ובכמה (מחיר כולל לכל השורה). המלאי והעלות למנה מחושבים לבד, פחות מה שכבר נמכר, ונכנסים למחשבון ולסיכום. הצ׳ייסר החינמי בכניסה לא כאן.</p>` +
       buyRows().map(([title, rows]) => `<div class="sec">${esc(title)}</div>` + rows.map(r => { const b = priv.buy[r.k] || {};
-        return `<div class="card" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="note">${b.n > 0 ? 'עודכן מהקנייה' : 'עוד לא הוזנה קנייה'}</span></div>
+        return `<div class="card" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="note">${b.n > 0 ? 'עודכן מהקנייה' : 'עוד לא הוזנה קנייה'}</span>${b.n > 0 ? '<button class="x del" data-bdel="1" aria-label="הסרה מהקניות">×</button>' : ''}</div>
           <div class="g"><label>${r.unit}<input data-bn="1" type="number" inputmode="decimal" min="0" value="${b.n || ''}" placeholder="0"></label>${r.size ? `<label>${r.size}<input data-bs="1" type="number" inputmode="decimal" min="0" value="${b.size || r.dsize}"></label>` : ''}
           <label>מחיר כולל ₪<input data-bp="1" type="number" inputmode="decimal" min="0" value="${b.price != null ? b.price : ''}" placeholder="0"></label></div><p class="note" style="margin:6px 0 0">${esc(buyNow(r))}</p></div>`; }).join('')).join('') +
       `<div class="sec">הוספת פריט חדש</div><div class="card" id="addf"><div class="g"><label>שם<input id="an" placeholder="למשל: יין רוזה"></label>
@@ -158,12 +159,24 @@
       fn = p => menu.filter(m => m.src === r.id).forEach(m => { p.costs[m.id] = r2(b.price / tot * m.ml); }); }
     else if (r.kind === 'p') { const m = menu.find(x => x.id === r.id), tot = Math.floor(b.n * b.size); ops.push(() => DB.bar.saveProduct(pin, { ...m, stock: Math.max(0, tot - (s.P[m.id] || 0)) }));
       fn = p => { let extra = 0; if (m.id === 'sg') { const j = p.buy['s:jim']; extra = b.n * ((j && j.n > 0 ? j.price / (j.n * j.size) : 0) * POT.jim + (p.mixCosts.z4 || 0) * POT.z4 / 150 + (p.mixCosts.z5 || 0) * POT.z5 / 150); } p.costs[m.id] = r2((b.price + extra) / tot); }; }
-    else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id), tot = Math.floor(b.n * b.size * 1000 / 150); ops.push(() => DB.bar.saveMixer(pin, { ...z, stock: Math.max(0, Math.floor(tot - (s.Z[z.id] || 0) - used('z', z.id))) })); fn = p => { p.mixCosts[z.id] = r2(b.price / tot); }; }
+    else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id), tot = r.can ? Math.floor(b.n) : Math.floor(b.n * b.size * 1000 / 150); ops.push(() => DB.bar.saveMixer(pin, { ...z, stock: Math.max(0, Math.floor(tot - (s.Z[z.id] || 0) - used('z', z.id))) })); fn = p => { p.mixCosts[z.id] = r2(b.price / tot); }; }
     else { const tot = Math.floor(b.n); ops.push(() => DB.bar.saveCup(pin, { id: r.id, stock: Math.max(0, tot - (s.Cu[r.id] || 0)) })); fn = p => { p.cupCosts[r.id] = r2(b.price / tot); }; }
     await act(async () => { await savePriv(p => { p.buy[r.k] = b; fn(p); }); for (const op of ops) await op(); }, 'נשמר: המלאי והעלות עודכנו');
     if (!cascade) return; // מה שקשור לסנגריה מתעדכן גם הוא
     const rows = buyRows().flatMap(x => x[1]), again = k => { const x = rows.find(y => y.k === k), bb = priv.buy[k]; return x && bb && bb.n > 0 ? applyBuy(x, bb, false) : null; };
     if (r.k === 'p:sg') { for (const k of ['s:jim', 'z:z4', 'z:z5']) await again(k); await again('p:sg'); }
+    else if (['s:jim', 'z:z4', 'z:z5'].includes(r.k)) await again('p:sg');
+  }
+  // הסרה מהקניות: הקנייה נמחקת, המלאי מתאפס והשדות חוזרים לעריכה ידנית
+  async function clearBuy(r) {
+    const s = sold(), ops = [];
+    if (r.kind === 's') ops.push(() => DB.bar.saveSpirit(pin, { id: r.id, ml: 0 }));
+    else if (r.kind === 'p') { const m = menu.find(x => x.id === r.id); ops.push(() => DB.bar.saveProduct(pin, { ...m, stock: 0 })); }
+    else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id); ops.push(() => DB.bar.saveMixer(pin, { ...z, stock: 0 })); }
+    else ops.push(() => DB.bar.saveCup(pin, { id: r.id, stock: 0 }));
+    await act(async () => { await savePriv(p => { delete p.buy[r.k]; }); for (const op of ops) await op(); }, 'הוסר מהקניות');
+    const rows = buyRows().flatMap(x => x[1]), again = k => { const x = rows.find(y => y.k === k), bb = priv.buy[k]; return x && bb && bb.n > 0 ? applyBuy(x, bb, false) : null; };
+    if (r.k === 'p:sg') for (const k of ['s:jim', 'z:z4', 'z:z5']) await again(k);
     else if (['s:jim', 'z:z4', 'z:z5'].includes(r.k)) await again('p:sg');
   }
   function catView() {
@@ -274,6 +287,7 @@
     else if (d.zd && z) { if (confirm('למחוק את ' + z.name + '?')) act(() => DB.bar.deleteMixer(pin, z.id), 'נמחק'); }
     else if (t.id === 'newi') act(() => DB.bar.saveProduct(pin, { id: 'u' + Date.now().toString(36), name: 'משקה חדש', cat: 'אחר', price: 20, stock: 20, mix: false, hide: true, sort: menu.length + 1, cup: 'cold' }), 'נוסף (מוסתר עד שמפעילים)');
     else if (t.id === 'newz') act(() => DB.bar.saveMixer(pin, { id: 'z' + Date.now().toString(36), name: 'מיקסר חדש', stock: 30, hide: true, sort: mixers.length + 1 }), 'נוסף (מוסתר עד שמפעילים)');
+    else if (d.bdel) { const r = buyRows().flatMap(x => x[1]).find(x => x.k === t.closest('[data-buy]').dataset.buy); if (r && confirm('להסיר את ' + r.name + ' מהקניות? המלאי שלו יתאפס.')) clearBuy(r); }
     else if (d.cm) { priv.calc.mode = d.cm; render(); savePriv(p => { p.calc.mode = d.cm; }); }
     else if (d.kmv) { const L = catList(), i = L.indexOf(t.closest('[data-k]').dataset.k), j = i + +d.kmv; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]];
       const empty = L.filter(c => !menu.some(m => m.cat === c)); priv.cats = empty; savePriv(p => { p.cats = empty; }); resort(L); }
