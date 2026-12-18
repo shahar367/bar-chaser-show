@@ -129,3 +129,5 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1p
 .chip{border:1px solid var(--line);background:var(--card);color:var(--txt);font:500 13px Heebo,sans-serif;padding:7px 11px;border-radius:20px;min-height:0;white-space:nowrap}
 .chip.on{background:color-mix(in srgb,var(--acc) 18%,var(--card));border-color:var(--acc);color:var(--ink);font-weight:700}
 .lnk.del{color:var(--mut);font-weight:500;font-size:13px;display:block;margin-top:4px}
+
+html,body,button,a,input,select,label,[data-add]{touch-action:manipulation}
