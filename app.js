@@ -156,4 +156,5 @@
   U.initTheme($('#thb'));
   DB.subscribe(() => refresh());
   onRoute();
+  if (mine.length) Promise.all(mine.map(o => DB.getOrder(o.id).then(x => x ? o : null))).then(L => { const k = L.filter(Boolean); if (k.length < mine.length) { mine = k; localStorage.setItem('mendo_mine', JSON.stringify(mine)); render(); } }).catch(() => {});
 })();
