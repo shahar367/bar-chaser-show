@@ -94,11 +94,14 @@
   let imp = null;
   const nrm = x => String(x || '').replace(/["'׳״()\-–_.]/g, ' ').replace(/מיקס|בקבוק|פחית|\d+\s*(מ ל|ל|מל)\b/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   const numv = x => { const v = parseFloat(String(x || '').replace(/[^\d.]/g, '')); return v > 0 ? v : null; };
-  function parseImp(txt) {
-    const rows = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (!rows.length) return { ok: [], miss: [] };
+  function cellsOf(txt) {
+    const rows = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (!rows.length) return null;
     const dl = ['\t', '|', ';', ','].find(d => rows[0].includes(d)) || ',';
-    const cells = rows.map(l => l.split(dl).map(c => c.trim().replace(/^"|"$/g, '')));
-    const h = cells[0], hasH = h.every(c => numv(c) == null);
+    const cells = rows.map(l => l.split(dl).map(c => c.trim().replace(/^"|"$/g, ''))).filter(r => !r.every(c => /^[-: ]*$/.test(c)));
+    return { cells, h: cells[0], hasH: cells[0].every(c => numv(c) == null) };
+  }
+  function parseImp(txt) {
+    const T = cellsOf(txt); if (!T) return { ok: [], miss: [] }; const { cells, h, hasH } = T;
     const col = re => hasH ? h.findIndex(c => re.test(c)) : -1;
     let ni = col(/שם|משקה|מוצר|פריט/), pi = col(/מכירה/), ci = col(/עלות/);
     if (pi < 0) pi = hasH ? h.findIndex((c, i) => /מחיר/.test(c) && i !== ci) : -1;
@@ -116,6 +119,34 @@
     return `<div class="card"><div class="hd"><b>ייבוא מחירים מקובץ</b></div><p class="note">קובץ CSV (למשל הורדה מגוגל שיטס) או הדבקה: עמודת שם ועמודת מחיר מכירה, ועלות למנה אם יש. עלות של פריט שנקנה נשארת לפי הקניות.</p>
       <input type="file" id="impf" accept=".csv,.tsv,.txt,text/csv,text/plain"><textarea id="impt" rows="3" placeholder="או להדביק כאן שורות מהגיליון" style="margin-top:8px"></textarea>
       <button class="big full" id="impgo" style="margin-top:8px">קריאה והתאמה</button>${t}</div>`;
+  }
+  // ייבוא קניות מקובץ: שם, בקבוק/פחית, גודל, כמות, מחיר. כל פריט שמופיע בקובץ מקבל את השורות מהקובץ במקום הקנייה הקודמת
+  let bimp = null;
+  function parseBuy(txt) {
+    const T = cellsOf(txt); if (!T) return { ok: [], miss: [] }; const { cells, h, hasH } = T;
+    const col = (re, no = []) => hasH ? h.findIndex((c, i) => re.test(c) && !no.includes(i)) : -1;
+    let ni = col(/שם|משקה|מוצר|פריט/); if (ni < 0) ni = 0;
+    const si = col(/גודל|נפח|מ״ל|מ"ל|ליטר/, [ni]), qi = col(/כמות|מספר/, [ni, si]), ui = col(/יחידה|סוג|אריזה/, [ni, si, qi]), pi = col(/מחיר|סה|עלות|₪/, [ni, si, qi, ui]);
+    const per = pi >= 0 && /ליחידה|לבקבוק|לפחית|אריזה|ליח/.test(h[pi]);
+    const rows = buyRows().flatMap(x => x[1]), by = {}, miss = [];
+    for (const r0 of cells.slice(hasH ? 1 : 0)) { const nm = r0[ni], k = nrm(nm); if (!k) continue;
+      let ms = rows.filter(r => nrm(r.name) === k); if (ms.length !== 1) ms = rows.filter(r => nrm(r.name).includes(k) || k.includes(nrm(r.name)));
+      const nums = r0.map((c, i) => i === ni ? null : numv(c));
+      const q = qi >= 0 ? numv(r0[qi]) : null, p = pi >= 0 ? numv(r0[pi]) : hasH ? null : nums.filter(x => x != null).pop();
+      if (ms.length !== 1 || !p) { miss.push(nm); continue; } const r = ms[0];
+      const ut = (ui >= 0 ? r0[ui] : '') + ' ' + nm, u = r.mode !== 'bc' ? null : /פחית/.test(ut) ? 'can' : /בקבוק/.test(ut) ? 'l' : r.can ? 'can' : 'l';
+      const st = si >= 0 ? r0[si] : '', sv = numv(st); let size = SZ(r, u)[0];
+      if (r.mode === 'u') size = 1; else if (sv) { const ml = /מ/.test(st) ? sv : /ל/.test(st) || sv < 20 ? sv * 1000 : sv;
+        size = r.mode === 'w' ? (ml >= 1000 ? 10 : ml < 20 ? sv : 5) : r.mode === 'sg' ? sv : ml; }
+      const n = q || 1; (by[r.k] = by[r.k] || { r, nm, lines: [] }).lines.push({ n, size, price: r2(per ? p * n : p), ...(u ? { u } : {}) }); }
+    return { ok: Object.values(by), miss };
+  }
+  function buyImpCard() {
+    const t = bimp ? (bimp.ok.length ? `<table><tr><th>בקובץ</th><th>פריט</th><th>קנייה</th></tr>${bimp.ok.map(x => `<tr><td>${esc(x.nm)}</td><td>${esc(x.r.name)}${bought(x.r.k) ? ' <span class="note">(מחליף)</span>' : ''}</td><td>${x.lines.map(l => `${l.n} ${x.r.mode === 'u' ? 'יחידות' : l.u === 'can' ? 'פחיות' : x.r.mode === 'sg' ? 'סירים' : 'בקבוקים'} ${x.r.mode === 'u' ? '' : szTxt(x.r, l.size)} · ${l.price} ₪`).join('<br>')}</td></tr>`).join('')}</table>
+      <button class="big full" id="bimpok" style="margin-top:10px">עדכון ${bimp.ok.length} פריטים בקניות</button>` : '<p class="note">לא נמצאה אף שורה שמתאימה לפריט בקניות.</p>') + (bimp.miss.length ? `<p class="note">לא הותאמו: ${bimp.miss.map(esc).join(', ')}</p>` : '') : '';
+    return `<div class="card"><div class="hd"><b>ייבוא קניות מקובץ</b></div><p class="note">קובץ CSV או הדבקה מהגיליון: שם, בקבוק/פחית, גודל, כמות ומחיר (כולל לשורה, או "מחיר אריזה" ליחידה). פריט שמופיע בקובץ מקבל את הקנייה מהקובץ במקום מה שהיה.</p>
+      <input type="file" id="bimpf" accept=".csv,.tsv,.txt,text/csv,text/plain"><textarea id="bimpt" rows="3" placeholder="למשל: וודקה | בקבוק | 700 | 3 | 180" style="margin-top:8px"></textarea>
+      <button class="big full" id="bimpgo" style="margin-top:8px">קריאה והתאמה</button>${t}</div>`;
   }
   function menuView() {
     const cl = [...new Set(menu.map(m => m.cat))];
@@ -224,6 +255,7 @@
   function buyView() {
     const L = leftover();
     return `<div class="card btop"><div><div class="note">סה״כ קניות</div><b>${ils(L.spent)}</b><div class="note">נשאר בבר עכשיו: ${ils(L.left)}</div></div><a class="big" href="${esc(chkUrl())}" target="_blank" rel="noopener">לבדיקה מול מחשבון הבר ←</a></div>
+${buyImpCard()}
       <p class="note">ממלאים מה קנית ובכמה (מחיר כולל לכל השורה). המלאי והעלות למנה מחושבים לבד, פחות מה שכבר נמכר, ונכנסים למחשבון ולסיכום. הצ׳ייסר החינמי בכניסה לא כאן.</p>` +
       buyRows().map(([title, rows]) => `<div class="sec">${esc(title)}</div>` + rows.map(r => { const b = priv.buy[r.k], on = tN(b) > 0, ls = BL(b).concat(pend[r.k] || []); if (!ls.length) ls.push(newLine(r));
         return `<div class="card bc${on ? ' on' : ''}" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="pill">${on ? 'נקנה' : 'לא נקנה'}</span>${on ? '<button class="bx" data-bdel="1" aria-label="הסרה מהקניות" title="הסרה מהקניות">×</button>' : ''}</div>
@@ -367,6 +399,8 @@
   }
 
   document.addEventListener('click', e => {
+    if (e.target.id === 'bimpgo') { bimp = parseBuy($('#bimpt').value); render(); return; }
+    if (e.target.id === 'bimpok' && bimp) { const L = bimp.ok; bimp = null; (async () => { for (const x of L) await applyBuy(x.r, { lines: x.lines }); })(); return; }
     if (e.target.id === 'impgo') { imp = parseImp($('#impt').value); render(); return; }
     if (e.target.id === 'impok' && imp) { const L = imp.ok; imp = null; act(async () => { for (const x of L) if (x.price) await DB.bar.saveProduct(pin, { ...x.m, price: x.price });
       if (L.some(x => x.cost)) await savePriv(p => { L.forEach(x => { if (x.cost) p.costs[x.m.id] = x.cost; }); }); }, 'עודכן'); return; }
@@ -425,6 +459,7 @@
   });
   document.addEventListener('change', e => {
     const s = e.target, d = s.dataset;
+    if (s.id === 'bimpf' && s.files[0]) { s.files[0].text().then(x => { bimp = parseBuy(x); render(); }); return; }
     if (s.id === 'impf' && s.files[0]) { s.files[0].text().then(x => { imp = parseImp(x); render(); }); return; }
     const mt = s.closest('[data-id]'), m = mt && menu.find(x => x.id === mt.dataset.id), zt = s.closest('[data-z]'), z = zt && mixers.find(x => x.id === zt.dataset.z);
     const ct = s.closest('[data-cup]'), cu = ct && cups.find(x => x.id === ct.dataset.cup);
