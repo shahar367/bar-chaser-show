@@ -124,17 +124,17 @@
   const CAN = ['z0', 'z1', 'z2']; // קולה, זירו, סודה: פחית = מנה
   function buyRows() {
     return [
-      ['אלכוהול: בקבוק משותף למיקס (60 מ״ל) ולצ׳ייסר (30 מ״ל)', spirits.map(s => ({ k: 's:' + s.id, kind: 's', id: s.id, name: s.name, unit: 'בקבוקים', size: 'מ״ל בבקבוק', dsize: 700 }))],
-      ['בירה, יין, סנגריה, מנצ׳יז ועוד', menu.filter(m => !m.src && !m.zsrc && !m.mix).map(m => { if (m.id === 'sg') return { k: 'p:sg', kind: 'p', id: 'sg', name: m.name + ' (סיר כפול)', unit: 'סירים (4 בקבוקי מלבק בסיר)', size: 'כוסות חמות מסיר', dsize: 30 };
-      const w = m.cat === 'סנגריה' || m.cat === 'יין'; return { k: 'p:' + m.id, kind: 'p', id: m.id, name: m.name, unit: w ? 'בקבוקי יין' : 'יחידות', size: w ? 'כוסות מבקבוק' : 'מנות מכל אחד', dsize: w ? 5 : 1 }; })],
-      ['מיקסרים ושתייה קלה (מנה = 150 מ״ל מבקבוק, או פחית שלמה)', mixers.map(z => CAN.includes(z.id) ? { k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name, unit: 'פחיות', size: 'ליטר בבקבוק', dsize: 1.5, can: true } : { k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name, unit: 'בקבוקים', size: 'ליטר בבקבוק', dsize: 1.5 })],
+      ['אלכוהול: בקבוק משותף למיקס (60 מ״ל) ולצ׳ייסר (30 מ״ל)', spirits.map(s => ({ k: 's:' + s.id, kind: 's', id: s.id, name: s.name, unit: 'בקבוקים', size: 'מ״ל לבקבוק', dsize: 700 }))],
+      ['בירה, יין, סנגריה, מנצ׳יז ועוד', menu.filter(m => !m.src && !m.zsrc && !m.mix).map(m => { if (m.id === 'sg') return { k: 'p:sg', kind: 'p', id: 'sg', name: m.name + ' (סיר כפול)', unit: 'סירים', size: 'כוסות לסיר', dsize: 30 };
+      const w = m.cat === 'סנגריה' || m.cat === 'יין'; return { k: 'p:' + m.id, kind: 'p', id: m.id, name: m.name, unit: w ? 'בקבוקים' : 'יחידות', size: w ? 'כוסות לבקבוק' : 'מנות ליחידה', dsize: w ? 5 : 1 }; })],
+      ['מיקסרים ושתייה קלה (מנה = 150 מ״ל מבקבוק, או פחית שלמה)', mixers.map(z => CAN.includes(z.id) ? { k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name, unit: 'פחיות', size: 'ליטר לבקבוק', dsize: 1.5, can: true } : { k: 'z:' + z.id, kind: 'z', id: z.id, name: z.name, unit: 'בקבוקים', size: 'ליטר לבקבוק', dsize: 1.5 })],
       ['כוסות וקערות', cups.map(c => ({ k: 'c:' + c.id, kind: 'c', id: c.id, name: CUP[c.id] || c.name, unit: 'יחידות', size: null, dsize: 1 }))]
     ];
   }
   function buyNow(r) { // המצב היום, להצגה
     if (r.kind === 's') { const s = spirits.find(x => x.id === r.id) || { ml: 0 }, ps = menu.filter(m => m.src === r.id);
       return `נשארו ${s.ml} מ״ל: ${ps.map(m => `${Math.floor(s.ml / m.ml)} ${m.mix ? 'מיקסים' : 'צ׳ייסרים'} (${r2(priv.costs[m.id] || 0)} ₪ למנה)`).join(' או ')}`; }
-    if (r.kind === 'p') { const m = menu.find(x => x.id === r.id) || {}; return `מלאי ${m.stock} מנות · עלות ${r2(priv.costs[r.id] || 0)} ₪ למנה` + (r.id === 'sg' ? `. כל סיר לוקח מהמלאי ${POT.jim} מ״ל ג׳ים בים, ${POT.z4} מ״ל תפוזים ו-${POT.z5} מ״ל חמוציות. במחיר: היין, התפוזים הטריים והתבלינים` : ''); }
+    if (r.kind === 'p') { const m = menu.find(x => x.id === r.id) || {}; return `מלאי ${m.stock} מנות · עלות ${r2(priv.costs[r.id] || 0)} ₪ למנה` + (r.id === 'sg' ? `. סיר = 4 בקבוקי מלבק. כל סיר לוקח מהמלאי ${POT.jim} מ״ל ג׳ים בים, ${POT.z4} מ״ל תפוזים ו-${POT.z5} מ״ל חמוציות. במחיר: היין, התפוזים הטריים והתבלינים` : ''); }
     if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id) || {}; return `מלאי ${z.stock} מנות · עלות ${r2(priv.mixCosts[r.id] || 0)} ₪ למנה`; }
     const c = cups.find(x => x.id === r.id) || {}; return `מלאי ${c.stock} · עלות ${r2(priv.cupCosts[r.id] || 0)} ₪ ליחידה`;
   }
@@ -143,25 +143,37 @@
   const newLine = (r, i) => ({ n: 0, size: r.kind === 'z' ? 1.5 : r.dsize, price: 0, ...(r.kind === 'z' ? { u: (r.can ? !i : !!i) ? 'can' : 'l' } : {}) });
   function lineHtml(r, l, i, cnt) {
     const u = uOf(r, l), num = (a, v, ph) => `<input ${a}="1" type="number" inputmode="decimal" min="0" value="${v}"${ph ? ' placeholder="0"' : ''}>`;
-    return `<div class="g" data-li="${i}"${i ? ' style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line,#444)"' : ''}>${u ? `<label>סוג<select data-bu="1"><option value="can"${u === 'can' ? ' selected' : ''}>פחיות (פחית = מנה)</option><option value="l"${u === 'l' ? ' selected' : ''}>בקבוקים</option></select></label>` : ''}
-      <label>${u ? (u === 'can' ? 'פחיות' : 'בקבוקים') : r.unit}${num('data-bn', l.n || '', 1)}</label>${(u ? u === 'l' : r.size) ? `<label>${r.size}${num('data-bs', l.size || r.dsize)}</label>` : ''}
-      <label>מחיר כולל ₪${num('data-bp', l.price || '', 1)}</label>${cnt > 1 ? `<button class="x del" data-bldel="${i}" aria-label="הסרת השורה">×</button>` : ''}</div>`;
+    const top = u || cnt > 1 ? `<div class="blt">${u ? `<div class="seg" role="group" aria-label="סוג"><button data-bseg="can" class="${u === 'can' ? 'on' : ''}">פחיות</button><button data-bseg="l" class="${u === 'l' ? 'on' : ''}">בקבוקים</button></div>` : `<span class="note">שורה ${i + 1}</span>`}${cnt > 1 ? `<button class="bx" data-bldel="${i}" aria-label="הסרת השורה">×</button>` : ''}</div>` : '';
+    return `<div class="bl" data-li="${i}"${u ? ` data-u="${u}"` : ''}>${top}<div class="g3"><label>${u ? (u === 'can' ? 'פחיות' : 'בקבוקים') : r.unit}${num('data-bn', l.n || '', 1)}</label>${(u ? u === 'l' : r.size) ? `<label>${r.size}${num('data-bs', l.size || r.dsize)}</label>` : ''}<label>מחיר כולל ₪${num('data-bp', l.price || '', 1)}</label></div></div>`;
   }
   function readLines(bt, r) {
     return [...bt.querySelectorAll('[data-li]')].map(g => { const v = a => { const i = g.querySelector(`[${a}]`); return i ? Math.max(0, parseFloat(i.value) || 0) : null; };
-      const su = g.querySelector('[data-bu]'), u = su ? su.value : null;
+      const u = g.dataset.u || null;
       return { n: v('data-bn'), size: (u ? u === 'l' : r.size) ? (v('data-bs') || (u ? 1.5 : r.dsize)) : 1, price: v('data-bp') || 0, ...(u ? { u } : {}) }; });
   }
   function commitLines(r, ls) {
     const good = ls.filter(l => l.n > 0 && l.size > 0); pend[r.k] = ls.filter(l => !(l.n > 0));
     if (good.length) applyBuy(r, { lines: good }); else if (bought(r.k)) clearBuy(r); else render();
   }
+  // מה שלא נמכר נשאר בבר: שווי המלאי שנשאר לפי העלות למנה (סנגריה שבושלה לא חוזרת)
+  function leftover() {
+    let spent = 0, left = 0;
+    buyRows().flatMap(x => x[1]).forEach(r => { const b = priv.buy[r.k]; if (!(tN(b) > 0)) return; spent += BL(b).reduce((a, l) => a + (l.price || 0), 0);
+      if (r.kind === 's') { const sp = spirits.find(x => x.id === r.id), ls = BL(b), ml = ls.reduce((a, l) => a + l.n * l.size, 0); if (sp && ml) left += sp.ml * spent0(ls) / ml; }
+      else if (r.kind === 'p' && r.id !== 'sg') { const m = menu.find(x => x.id === r.id); if (m) left += m.stock * (priv.costs[r.id] || 0); }
+      else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id); if (z) left += z.stock * (priv.mixCosts[r.id] || 0); }
+      else if (r.kind === 'c') { const c = cups.find(x => x.id === r.id); if (c) left += c.stock * (priv.cupCosts[r.id] || 0); } });
+    return { spent, left: Math.min(left, spent) };
+  }
+  const spent0 = ls => ls.reduce((a, l) => a + (l.price || 0), 0);
   function buyView() {
-    return `<p class="note">ממלאים מה קנית ובכמה (מחיר כולל לכל השורה). המלאי והעלות למנה מחושבים לבד, פחות מה שכבר נמכר, ונכנסים למחשבון ולסיכום. הצ׳ייסר החינמי בכניסה לא כאן.</p>` +
+    const L = leftover();
+    return `<div class="card btop"><div><div class="note">סה״כ קניות</div><b>${ils(L.spent)}</b><div class="note">נשאר בבר עכשיו: ${ils(L.left)}</div></div><button class="big" data-t="p">למחשבון הרווח ←</button></div>
+      <p class="note">ממלאים מה קנית ובכמה (מחיר כולל לכל השורה). המלאי והעלות למנה מחושבים לבד, פחות מה שכבר נמכר, ונכנסים למחשבון ולסיכום. הצ׳ייסר החינמי בכניסה לא כאן.</p>` +
       buyRows().map(([title, rows]) => `<div class="sec">${esc(title)}</div>` + rows.map(r => { const b = priv.buy[r.k], on = tN(b) > 0, ls = BL(b).concat(pend[r.k] || []); if (!ls.length) ls.push(newLine(r, 0));
-        return `<div class="card" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="note">${on ? 'עודכן מהקנייה' : 'עוד לא הוזנה קנייה'}</span>${on ? '<button class="x del" data-bdel="1" aria-label="הסרה מהקניות">×</button>' : ''}</div>
+        return `<div class="card bc${on ? ' on' : ''}" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="pill">${on ? 'נקנה' : 'לא נקנה'}</span>${on ? '<button class="bx" data-bdel="1" aria-label="הסרה מהקניות" title="הסרה מהקניות">×</button>' : ''}</div>
           ${ls.map((l, i) => lineHtml(r, l, i, ls.length)).join('')}
-          <button class="x" data-badd="1" style="width:auto;padding:0 12px;margin-top:6px">+ גודל או סוג נוסף</button><p class="note" style="margin:6px 0 0">${esc(buyNow(r))}</p></div>`; }).join('')).join('') +
+          <button class="lnk" data-badd="1">+ עוד גודל או סוג</button><div class="bsum">${esc(buyNow(r))}</div></div>`; }).join('')).join('') +
       `<div class="sec">הוספת פריט חדש</div><div class="card" id="addf"><div class="g"><label>שם<input id="an" placeholder="למשל: יין רוזה"></label>
         <label>קטגוריה<select id="ac">${catList().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
         <label>מחיר ללקוח ₪<input id="ap" type="number" inputmode="decimal" min="0" value="20"></label>
@@ -225,7 +237,9 @@
       <div class="g" style="margin:10px 0 14px"><label>אחוז לשחר<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div>
       ${L.map(([n, x, c]) => `<div style="display:flex;justify-content:space-between"><span>${n}</span><b>${ils(x)}</b></div><div class="hb"><i style="width:${Math.max(0, x / mx * 100)}%;background:${c}"></i></div>`).join('')}
       <div class="g" style="text-align:center;margin-top:6px"><div><div class="note">לשחר אחרי עובדים</div><div class="big2" style="color:${me < 0 ? 'var(--bad)' : 'var(--ok)'}">${ils(me)}</div></div><div><div class="note">למנדו בא</div><div class="big2" style="color:var(--blue)">${ils(bar)}</div></div></div>
-      <p class="note">מע״מ כלול במחיר. העלויות למנה, לכוס ולקערה הן הערכה, ואפשר לשנות אותן ב"תפריט ומלאי". הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
+      ${(() => { const B = leftover(); if (!B.spent) return ''; const usedK = proj ? Math.min(cost, B.spent) : B.spent - B.left, back = Math.max(0, B.spent - usedK);
+        return `<div class="lines" style="margin-top:14px"><div><span>קניות</span><b>${ils(B.spent)}</b></div><div><span>נוצל ${proj ? '(לפי התחזית)' : 'עד עכשיו'}</span><b>${ils(usedK)}</b></div><div><span>נשאר בבר, חוזר ולא הפסד</span><b style="color:var(--ok)">${ils(back)}</b></div></div>`; })()}
+      <p class="note">רק מה שנמכר נחשב עלות. מה שלא נפתח או לא נמכר נשאר בבר. מע״מ כלול במחיר. העלויות למנה, לכוס ולקערה הן הערכה, ואפשר לשנות אותן ב"תפריט ומלאי". הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
   }
   function stats() {
     const pd = paidOrders(), per = {};
@@ -237,7 +251,7 @@
     const s = stats(), rows = Object.entries(s.per).sort((a, b) => b[1].r - a[1].r);
     const soft = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + ((menu.find(m => m.id === i.pid) || {}).zsrc ? unitCost(i.pid) * i.qty : 0), 0), 0);
     const disp = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + cupCost(cupOf(i.pid, i)) * i.qty, 0), 0);
-    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['עלות שתייה קלה', ils(soft)], ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
+    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['עלות שתייה קלה', ils(soft)], ...(() => { const B = leftover(); return B.spent ? [['קניות', ils(B.spent)], ['נשאר בבר (חוזר, לא הפסד)', ils(B.left)], ['נוצל בפועל', ils(B.spent - B.left)]] : []; })(), ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
       <button class="big full" id="csv" style="margin:0 0 10px">ייצוא CSV של כל ההזמנות</button>
       <div class="card"><table><tr><th>משקה</th><th>כמות</th><th>הכנסה</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${ils(v.r)}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין מכירות</td></tr>'}</table></div>`;
   }
@@ -252,18 +266,30 @@
       <div class="card"><b style="color:var(--ink)">איפוס הזמנות</b><p class="note">מוחק את כל ההזמנות ומתחיל מספור מ-101. לניקוי בדיקות לפני האירוע. המלאי לא משתנה.</p><button class="big ghost full" id="reset" style="color:var(--bad)">מחיקת כל ההזמנות</button></div>
       <p class="note">מצב: ${DB.mode === 'local' ? 'מקומי (בדיקה, הנתונים רק בדפדפן הזה)' : 'Supabase (חי)'}</p><button class="big ghost full" id="logout">יציאה</button>`;
   }
+  let fq = ''; // חיפוש בלשוניות עם הרבה פריטים
+  function applyFq() {
+    const v = $('#view'), q = fq.trim(); if (!v) return; let sec = null, any = false;
+    const done = () => { if (sec) sec.style.display = any || !q ? '' : 'none'; };
+    [...v.children].forEach(e => { if (e.classList.contains('sec')) { done(); sec = e; any = false; return; }
+      if (!e.matches('.card[data-id],.card[data-z],.card[data-buy],.card[data-cup]')) return;
+      const t = ((e.querySelector('.hd b') || {}).textContent || '') + ' ' + (sec ? sec.textContent : ''), ok = !q || t.includes(q);
+      e.style.display = ok ? '' : 'none'; if (ok) any = true; });
+    done();
+  }
   function render() {
     const T = [['o', 'הזמנות'], ['m', 'תפריט ומלאי'], ['x', 'מיקסרים'], ['b', 'קניות'], ['k', 'קטגוריות'], ['p', 'מחשבון רווח'], ['r', 'סיכום'], ['g', 'ביט והגדרות']];
     const open = orders.filter(o => !o.cancelled_at && !o.served_at).length, inn = paidOrders().reduce((a, o) => a + o.total, 0);
     const low = menu.filter(m => !m.hide && !m.zsrc && !m.src && m.stock <= 5).length + spirits.filter(s => menu.some(m => m.src === s.id && !m.hide && m.stock <= 5)).length + mixers.filter(z => !z.hide && z.stock <= 5).length;
-    const focusQ = document.activeElement && document.activeElement.id === 'q';
+    const focusQ = document.activeElement && document.activeElement.id === 'q', focusF = document.activeElement && document.activeElement.id === 'fq';
     $('#view').innerHTML = `<div class="topbar"><button class="oc ${settings.is_open ? 'open' : 'shut'}" id="toggle">${settings.is_open ? '● פתוח להזמנות' : '● סגור להזמנות'}</button><a class="chip" href="./" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;height:40px;text-decoration:none">צד לקוח ↗</a></div>
       ${defaultPin ? '<div class="warn">ה-PIN עדיין ברירת המחדל. להחליף בלשונית "ביט והגדרות".</div>' : ''}
       ${!settings.bit_phone && !settings.bit_link ? '<div class="warn">עוד לא הוזן ביט: הלקוחות יכולים לשלם רק במזומן.</div>' : ''}
       <div class="stats"><div><b>${open}</b><span>הזמנות פתוחות</span></div><div><b>${ils(inn)}</b><span>נכנס עד עכשיו</span></div><div><b style="color:${low ? 'var(--bad)' : 'var(--ok)'}">${low}</b><span>כמעט נגמרים</span></div></div>
       <div class="tabs mtabs">${T.map(t => `<button class="chip${t[0] === tab ? ' on' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>
+      ${'mxb'.includes(tab) ? `<input id="fq" type="search" class="fq" placeholder="חיפוש פריט..." value="${esc(fq)}" autocomplete="off">` : ''}
       ${tab === 'o' ? ordersView() : tab === 'm' ? menuView() : tab === 'x' ? mixView() : tab === 'b' ? buyView() : tab === 'k' ? catView() : tab === 'p' ? calcView() : tab === 'r' ? sumView() : setView()}`;
     if (focusQ) { const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    if ('mxb'.includes(tab)) { applyFq(); if (focusF) { const q = $('#fq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   }
 
   function csv() {
@@ -293,7 +319,7 @@
     }
     const mt = t.closest('[data-id]'), m = mt && menu.find(x => x.id === mt.dataset.id);
     const zt = t.closest('[data-z]'), z = zt && mixers.find(x => x.id === zt.dataset.z);
-    if (d.t) { tab = d.t; render(); scrollTo(0, 0); }
+    if (d.t) { tab = d.t; fq = ''; render(); scrollTo(0, 0); }
     else if (d.f) { filt = d.f; search = ''; render(); }
     else if (t.id === 'toggle') { if (settings.is_open && !confirm('לסגור את הבר להזמנות חדשות?')) return; act(() => DB.bar.updateSettings(pin, { is_open: !settings.is_open })); }
     else if (d.paid != null) act(() => DB.bar.setPaid(pin, d.id, d.paid || null));
@@ -309,6 +335,7 @@
     else if (d.zd && z) { if (confirm('למחוק את ' + z.name + '?')) act(() => DB.bar.deleteMixer(pin, z.id), 'נמחק'); }
     else if (t.id === 'newi') act(() => DB.bar.saveProduct(pin, { id: 'u' + Date.now().toString(36), name: 'משקה חדש', cat: 'אחר', price: 20, stock: 20, mix: false, hide: true, sort: menu.length + 1, cup: 'cold' }), 'נוסף (מוסתר עד שמפעילים)');
     else if (t.id === 'newz') act(() => DB.bar.saveMixer(pin, { id: 'z' + Date.now().toString(36), name: 'מיקסר חדש', stock: 30, hide: true, sort: mixers.length + 1 }), 'נוסף (מוסתר עד שמפעילים)');
+    else if (d.bseg) { const g = t.closest('[data-li]'), bt = t.closest('[data-buy]'), r = buyRows().flatMap(x => x[1]).find(x => x.k === bt.dataset.buy); if (!r || g.dataset.u === d.bseg) return; g.dataset.u = d.bseg; commitLines(r, readLines(bt, r)); }
     else if (d.badd || d.bldel != null) { const bt = t.closest('[data-buy]'), r = buyRows().flatMap(x => x[1]).find(x => x.k === bt.dataset.buy); if (!r) return; const ls = readLines(bt, r);
       if (d.badd) { pend[r.k] = ls.filter(l => !(l.n > 0)).concat(newLine(r, ls.length)); render(); } else { ls.splice(+d.bldel, 1); commitLines(r, ls); } }
     else if (d.bdel) { const r = buyRows().flatMap(x => x[1]).find(x => x.k === t.closest('[data-buy]').dataset.buy); if (r && confirm('להסיר את ' + r.name + ' מהקניות? המלאי שלו יתאפס.')) clearBuy(r); }
@@ -330,6 +357,7 @@
   document.addEventListener('input', e => {
     const s = e.target;
     if (s.id === 'q') { search = s.value.replace(/\D/g, ''); render(); }
+    if (s.id === 'fq') { fq = s.value; applyFq(); }
     if (s.type === 'range' && s.dataset.cc) { priv.calc.proj = +s.value; const b = s.parentElement.querySelector('b'); if (b) b.textContent = s.value; }
   });
   document.addEventListener('change', e => {

@@ -28,9 +28,14 @@
     if (r === 'pay') payView(); else if (r.startsWith('order/')) doneView(); else menuView();
   }
 
+  let cq = ''; // חיפוש: מסנן בזמן כתיבה
+  function applyCq() { const q = cq.trim(); let h2 = null, any = false; const done = () => { if (h2) h2.style.display = any ? '' : 'none'; };
+    [...$('#view').children].forEach(e => { if (e.tagName === 'H2') { done(); h2 = e; any = false; } else if (e.classList.contains('row')) { const ok = !q || (e.textContent + ' ' + (h2 ? h2.textContent : '')).includes(q); e.style.display = ok ? '' : 'none'; if (ok) any = true; } });
+    done(); const none = $('#cqn'); if (none) none.style.display = q && !$('#view .row:not([style*="none"])') ? '' : 'none'; }
   function menuView() {
     const cs = cats(); if (catSel && !cs.includes(catSel)) catSel = null;
     let h = settings.is_open ? '' : '<div class="closed">הבר סגור כרגע להזמנות</div>';
+    h += `<input id="cq" type="search" class="fq" placeholder="חיפוש משקה..." value="${esc(cq)}" autocomplete="off" aria-label="חיפוש">`;
     h += `<nav class="cats" id="cats" role="group" aria-label="קטגוריות"><button data-cat="" class="${catSel ? '' : 'on'}" aria-pressed="${!catSel}">הכל</button>${cs.map(c => `<button data-cat="${esc(c)}" class="${catSel === c ? 'on' : ''}" aria-pressed="${catSel === c}">${esc(c)}</button>`).join('')}</nav>`;
     h += cs.filter(c => !catSel || c === catSel).map((c, i) => `<h2 id="c${i}">${esc(c)}</h2>` + vis().filter(m => m.cat === c).map(m => {
       const q = used(m.id), out = m.stock <= 0;
@@ -41,7 +46,9 @@
     const recent = mine.slice(-3).reverse();
     if (recent.length) h += `<div class="mine"><div class="note">ההזמנות שלי</div>${recent.map(o => `<a href="#order/${esc(o.id)}"><span>הזמנה ${o.number}</span><span>‹</span></a>`).join('')}</div>`;
     if (pick) h += mixModal();
-    $('#view').innerHTML = h;
+    const fc = document.activeElement && document.activeElement.id === 'cq';
+    $('#view').innerHTML = h.replace('</nav>', '</nav><p class="note" id="cqn" style="display:none;text-align:center">לא נמצא משקה כזה</p>'); applyCq();
+    if (fc) { const q = $('#cq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
     const nav = $('#cats'), on = nav && catSel && nav.querySelector('.on'); // הכפתור הנבחר נשאר בטווח הראייה
     if (on) nav.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - (nav.getBoundingClientRect().left + nav.clientWidth / 2);
     const t = sum(), n = count();
@@ -141,6 +148,7 @@
     if (d.bitlink != null && order) U.copy(String(order.total)).then(ok => ok && toast('הסכום הועתק'));
   });
   $('#go').addEventListener('click', () => go('pay'));
+  document.addEventListener('input', e => { if (e.target.id === 'cq') { cq = e.target.value; applyCq(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.add) e.target.click(); });
   window.addEventListener('hashchange', onRoute);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

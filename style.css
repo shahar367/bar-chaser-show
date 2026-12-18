@@ -100,3 +100,15 @@ input[type=range]{padding:0;accent-color:var(--acc);background:none;border:0}
 .warn{background:color-mix(in srgb,var(--acc) 16%,var(--card));border:1px solid var(--acc);padding:10px 14px;border-radius:12px;margin-top:10px;font-size:14px}
 table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:start;font-size:14px}th{color:var(--mut);font-weight:500}
 .pinpad .dots,.pinpad .keys{direction:ltr}
+/* חיפוש */
+.fq{margin:10px 0 4px;border-radius:22px;padding-inline:16px}
+/* קניות */
+.btop{display:flex;align-items:center;gap:12px;justify-content:space-between}.btop b{font-size:24px;color:var(--ink);display:block;line-height:1.2}.btop .big{flex:none;padding:0 16px}
+.bc .hd{margin-bottom:10px}.pill{font-size:12px;padding:3px 10px;border-radius:12px;background:var(--bg2);color:var(--mut);border:1px solid var(--line)}.bc.on .pill{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.bx{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mut);font-size:16px;flex:none;display:grid;place-items:center;padding:0}.bx:hover{color:var(--bad);border-color:var(--bad)}
+.bl{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px}.bl input{background:var(--card);min-height:42px;padding:8px 10px}
+.blt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.g3{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.g3 label{font-size:12px;font-weight:500;color:var(--mut);display:grid;gap:4px}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}.seg button{border:0;background:transparent;color:var(--mut);font:500 13px Heebo,sans-serif;padding:6px 14px;border-radius:9px;min-height:0}.seg button.on{background:var(--acc);color:var(--on);font-weight:700}
+.lnk{border:0;background:none;color:var(--acc);font:700 14px Heebo,sans-serif;padding:10px 2px 2px;min-height:0}
+.bsum{margin-top:10px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--txt);font-size:13px;line-height:1.5}
