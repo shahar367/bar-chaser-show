@@ -166,9 +166,9 @@
     const p = l.n > 0 ? port(r, { ...l, size: sz, u }) : 0, unit = r.mode === 'sp' ? 'מ״ל' : r.kind === 'c' ? 'יחידות' : 'מנות';
     const type = u ? `<div class="seg" role="group" aria-label="בקבוק או פחית"><button data-bseg="l" class="${u === 'l' ? 'on' : ''}">בקבוק</button><button data-bseg="can" class="${u === 'can' ? 'on' : ''}">פחית</button></div>`
       : `<span class="lt">${r.mode === 'u' ? 'יחידות' : r.mode === 'sg' ? 'סיר' : 'בקבוק'}</span>`;
-    const size = r.mode === 'u' ? '' : `<select class="bsz" data-bs="1" data-bsu="${u || ''}" aria-label="גודל">${opts.map(v => `<option value="${v}"${v === sz ? ' selected' : ''}>${szTxt(r, v)}</option>`).join('')}<option value="o">גודל אחר…</option></select>`;
+    const size = r.mode === 'u' ? '' : `<div class="chips" role="group" aria-label="גודל"><input type="hidden" data-bs="1" data-bsu="${u || ''}" value="${sz}">${opts.map(v => `<button class="chip${v === sz ? ' on' : ''}" data-bsz="${v}">${szTxt(r, v)}</button>`).join('')}<button class="chip" data-bsz="o">אחר</button></div>`;
     return `<div class="bl" data-li="${i}"${u ? ` data-u="${u}"` : ''}>
-      <div class="blr">${type}${size}${cnt > 1 ? `<button class="bx" data-bldel="${i}" aria-label="הסרת השורה">×</button>` : ''}</div>
+      <div class="blr">${type}${cnt > 1 ? `<button class="bx" data-bldel="${i}" aria-label="הסרת השורה">×</button>` : ''}</div>${size}
       <div class="blr"><div class="stp"><button data-bq="1" aria-label="עוד אחד">+</button><input data-bn="1" type="number" inputmode="numeric" min="0" value="${l.n || ''}" placeholder="0" aria-label="כמות"><button data-bq="-1" aria-label="אחד פחות">−</button></div>
         <div class="fx"><input data-bp="1" type="number" inputmode="decimal" min="0" value="${l.price || ''}" placeholder="0" aria-label="מחיר כולל"><span>₪ סה״כ</span></div></div>
       ${p ? `<div class="blf">= ${Math.round(p)} ${unit}${l.price && r.mode !== 'sp' ? ` · ${r2(l.price / p)} ₪ ${r.kind === 'c' ? 'ליחידה' : 'למנה'}` : ''}</div>` : ''}</div>`;
@@ -201,7 +201,7 @@
       buyRows().map(([title, rows]) => `<div class="sec">${esc(title)}</div>` + rows.map(r => { const b = priv.buy[r.k], on = tN(b) > 0, ls = BL(b).concat(pend[r.k] || []); if (!ls.length) ls.push(newLine(r));
         return `<div class="card bc${on ? ' on' : ''}" data-buy="${esc(r.k)}"><div class="hd"><b>${esc(r.name)}</b><span class="pill">${on ? 'נקנה' : 'לא נקנה'}</span>${on ? '<button class="bx" data-bdel="1" aria-label="הסרה מהקניות" title="הסרה מהקניות">×</button>' : ''}</div>
           ${ls.map((l, i) => lineHtml(r, l, i, ls.length)).join('')}
-          ${r.mode === 'bc' ? '<div class="adds"><button class="lnk" data-badd="l">+ בקבוק</button><button class="lnk" data-badd="can">+ פחית</button></div>' : r.mode === 'u' ? '' : '<button class="lnk" data-badd="1">+ עוד גודל</button>'}<div class="bsum">${esc(buyNow(r))}</div></div>`; }).join('')).join('') +
+          ${r.mode === 'bc' ? '<div class="adds"><button class="lnk" data-badd="l">+ בקבוק</button><button class="lnk" data-badd="can">+ פחית</button></div>' : r.mode === 'u' ? '' : '<button class="lnk" data-badd="1">+ עוד גודל</button>'}<div class="bsum">${esc(buyNow(r))}</div>${r.kind === 'p' ? '<button class="lnk del" data-bkill="1">מחיקת הפריט מהתפריט</button>' : ''}</div>`; }).join('')).join('') +
       `<div class="sec">הוספת פריט חדש</div><div class="card" id="addf"><div class="g"><label>שם<input id="an" placeholder="למשל: יין רוזה"></label>
         <label>קטגוריה<select id="ac">${catList().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
         <label>מחיר ללקוח ₪<input id="ap" type="number" inputmode="decimal" min="0" value="20"></label>
@@ -363,10 +363,14 @@
     else if (d.zd && z) { if (confirm('למחוק את ' + z.name + '?')) act(() => DB.bar.deleteMixer(pin, z.id), 'נמחק'); }
     else if (t.id === 'newi') act(() => DB.bar.saveProduct(pin, { id: 'u' + Date.now().toString(36), name: 'משקה חדש', cat: 'אחר', price: 20, stock: 20, mix: false, hide: true, sort: menu.length + 1, cup: 'cold' }), 'נוסף (מוסתר עד שמפעילים)');
     else if (t.id === 'newz') act(() => DB.bar.saveMixer(pin, { id: 'z' + Date.now().toString(36), name: 'מיקסר חדש', stock: 30, hide: true, sort: mixers.length + 1 }), 'נוסף (מוסתר עד שמפעילים)');
+    else if (d.bsz) { const g = t.closest('[data-li]'), bt = t.closest('[data-buy]'), r = buyRows().flatMap(x => x[1]).find(x => x.k === bt.dataset.buy), h = g.querySelector('[data-bs]'); if (!r) return;
+      let x = +d.bsz; if (d.bsz === 'o') { x = parseFloat(prompt(r.mode === 'w' || r.mode === 'sg' ? 'כמה כוסות?' : 'גודל במ״ל (למשל 330, 1500)') || ''); if (!(x > 0)) return; }
+      h.value = x; h.dataset.bsu = g.dataset.u || ''; commitLines(r, readLines(bt, r)); }
     else if (d.bq) { const g = t.closest('[data-li]'), bt = t.closest('[data-buy]'), r = buyRows().flatMap(x => x[1]).find(x => x.k === bt.dataset.buy), i = g.querySelector('[data-bn]'); if (!r) return; i.value = Math.max(0, (parseFloat(i.value) || 0) + +d.bq); commitLines(r, readLines(bt, r)); }
     else if (d.bseg) { const g = t.closest('[data-li]'), bt = t.closest('[data-buy]'), r = buyRows().flatMap(x => x[1]).find(x => x.k === bt.dataset.buy); if (!r || g.dataset.u === d.bseg) return; g.dataset.u = d.bseg; commitLines(r, readLines(bt, r)); }
     else if (d.badd || d.bldel != null) { const bt = t.closest('[data-buy]'), r = buyRows().flatMap(x => x[1]).find(x => x.k === bt.dataset.buy); if (!r) return; const ls = readLines(bt, r);
       if (d.badd) { pend[r.k] = ls.filter(l => !(l.n > 0)).concat(newLine(r, d.badd === 'can' || d.badd === 'l' ? d.badd : null)); render(); } else { ls.splice(+d.bldel, 1); commitLines(r, ls); } }
+    else if (d.bkill) { const k = t.closest('[data-buy]').dataset.buy, m = menu.find(x => 'p:' + x.id === k); if (m && confirm('למחוק את ' + m.name + ' מהתפריט ומהקניות?')) act(async () => { await savePriv(p => { delete p.buy[k]; delete p.costs[m.id]; }); await DB.bar.deleteProduct(pin, m.id); }, 'נמחק'); }
     else if (d.bdel) { const r = buyRows().flatMap(x => x[1]).find(x => x.k === t.closest('[data-buy]').dataset.buy); if (r && confirm('להסיר את ' + r.name + ' מהקניות? המלאי שלו יתאפס.')) clearBuy(r); }
     else if (d.cm) { priv.calc.mode = d.cm; render(); savePriv(p => { p.calc.mode = d.cm; }); }
     else if (d.kmv) { const L = catList(), i = L.indexOf(t.closest('[data-k]').dataset.k), j = i + +d.kmv; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]];
@@ -396,7 +400,6 @@
     if (d.cupc && cu) { const v = Math.max(0, parseFloat(s.value) || 0); savePriv(p => { p.cupCosts[cu.id] = v; }).then(() => { toast('נשמר'); render(); }); return; }
     const bt = s.closest('[data-buy]');
     if (bt) { const r = buyRows().flatMap(x => x[1]).find(x => x.k === bt.dataset.buy); if (!r) return;
-      if (d.bs && s.value === 'o') { const md = r.mode === 'w' || r.mode === 'sg'; const x = parseFloat(prompt(md ? 'כמה כוסות?' : 'גודל במ״ל (למשל 330, 1500)') || ''); if (!(x > 0)) { render(); return; } s.insertAdjacentHTML('beforeend', `<option value="${x}">${x}</option>`); s.value = String(x); }
       commitLines(r, readLines(bt, r)); return; }
     if (d.csv && cu) { act(() => DB.bar.saveCup(pin, { id: cu.id, stock: Math.max(0, parseInt(s.value, 10) || 0) }), 'נשמר'); return; }
     if (d.f === 'cup' && m) { saveP({ ...m, cup: s.value || null }); return; }
