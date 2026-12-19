@@ -131,3 +131,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1p
 .lnk.del{color:var(--mut);font-weight:500;font-size:13px;display:block;margin-top:4px}
 
 html,body,button,a,input,select,label,[data-add]{touch-action:manipulation}
+
+/* חישוב וסיכום */
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}.seg2 .chip{min-height:44px;font-size:15px}
+.rc>div{display:flex;justify-content:space-between;gap:12px;padding:9px 2px;font-size:16px}.rc b{white-space:nowrap}
+.rc .tot{border-top:2px solid var(--line);margin-top:4px;padding-top:12px;font-weight:700;align-items:baseline}.rc .tot b{font-size:30px;font-weight:900;line-height:1;color:var(--ok)}.rc .neg b{color:var(--bad)}
+.inv td,.inv th{font-size:13px;padding:8px 3px}.inv small{display:block;color:var(--mut);font-size:11px}.inv .lnk{padding:8px 4px;font-size:13px}
+.inv td:not(:first-child){white-space:nowrap}.rep .in{max-width:620px;padding-bottom:0}.rep img{width:100%;display:block;border-radius:14px;border:1px solid var(--line);margin:12px 0}.rep .acts{display:grid;gap:8px;position:sticky;bottom:0;background:var(--card);padding:8px 0 calc(14px + env(safe-area-inset-bottom))}.rep .acts .full{margin:0}.rep .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}

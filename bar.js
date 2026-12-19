@@ -5,7 +5,7 @@
   let pin = localStorage.getItem('mendo_pin') || '', defaultPin = false, typed = '';
   let tab = 'o', filt = 'open', search = '', sound = localStorage.getItem('mendo_sound') !== '0';
   let menu = [], mixers = [], cups = [], spirits = [], settings = {}, orders = [], known = null;
-  const normPriv = p => { p = p || {}; ['costs', 'cupCosts', 'mixCosts', 'buy'].forEach(k => { p[k] = p[k] || {}; }); p.cats = Array.isArray(p.cats) ? p.cats : []; p.gifts = Array.isArray(p.gifts) ? p.gifts : []; p.calc = Object.assign({ vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' }, p.calc); return p; };
+  const normPriv = p => { p = p || {}; ['costs', 'cupCosts', 'mixCosts', 'buy', 'adj'].forEach(k => { p[k] = p[k] || {}; }); p.cats = Array.isArray(p.cats) ? p.cats : []; p.gifts = Array.isArray(p.gifts) ? p.gifts : []; p.calc = Object.assign({ vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' }, p.calc); return p; };
   let priv = normPriv();
   const CUP = { shot: 'כוס צ׳ייסר', cold: 'כוס קר', hot: 'כוס חם', bowl_s: 'קערה קטנה', bowl_l: 'קערה גדולה' };
   const isBowl = id => /^bowl/.test(id || '');
@@ -44,7 +44,8 @@
   async function refresh() {
     if (busy) { again = true; return; } busy = true;
     try {
-      const [d, o] = await Promise.all([DB.load(), DB.listOrders()]);
+      const [d, o, pv] = await Promise.all([DB.load(), DB.listOrders(), DB.bar.getPrivate(pin).catch(() => null)]);
+      if (pv && !saving) priv = normPriv(pv);
       menu = d.products; mixers = d.mixers; cups = d.cups || []; spirits = d.spirits || []; settings = d.settings; orders = o;
       if (known && sound && orders.some(x => !known.has(x.id))) beep();
       known = new Set(orders.map(x => x.id));
@@ -54,12 +55,13 @@
     busy = false; if (again) { again = false; refresh(); }
   }
   async function act(fn, msg) {
-    try { await fn(); if (msg) toast(msg); } catch (e) {
+    let ok = true;
+    try { await fn(); if (msg) toast(msg); } catch (e) { ok = false;
       toast(e.message, true);
-      if (e.code === 'bad_pin') { pin = ''; localStorage.removeItem('mendo_pin'); pinView(); return; }
+      if (e.code === 'bad_pin') { pin = ''; localStorage.removeItem('mendo_pin'); pinView(); return false; }
     }
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
-    await refresh();
+    await refresh(); return ok;
   }
   let ctx;
   function beep() {
@@ -177,7 +179,6 @@
       const m = menu.find(x => x.id === i.pid) || {}, q = i.qty, c = cupOf(i.pid, i), src = i.src || m.src, ml = i.ml || m.ml;
       P[i.pid] = (P[i.pid] || 0) + q; if (i.zid) Z[i.zid] = (Z[i.zid] || 0) + q; if (c) Cu[c] = (Cu[c] || 0) + q; if (src && ml) S[src] = (S[src] || 0) + q * ml;
     }));
-    priv.gifts.forEach(g => { S[g.src] = (S[g.src] || 0) + g.ml; }); // בקבוקים שהקרקס קנה מהבר במחיר עלות, ירדו מהמלאי
     return { P, Z, Cu, S };
   }
   const CAN = ['z0', 'z1', 'z2']; // קולה, זירו, סודה: פחית = מנה
@@ -242,17 +243,40 @@
     const good = ls.filter(l => l.n > 0 && l.size > 0); pend[r.k] = ls.filter(l => !(l.n > 0));
     if (good.length) applyBuy(r, { lines: good }); else if (bought(r.k)) clearBuy(r); else render();
   }
-  // מה שלא נמכר נשאר בבר: שווי המלאי שנשאר לפי העלות למנה (סנגריה שבושלה לא חוזרת)
-  function leftover() {
-    let spent = 0, left = 0;
-    buyRows().flatMap(x => x[1]).forEach(r => { const b = priv.buy[r.k]; if (!(tN(b) > 0)) return; spent += BL(b).reduce((a, l) => a + (l.price || 0), 0);
-      if (r.kind === 's') { const sp = spirits.find(x => x.id === r.id), ls = BL(b), ml = ls.reduce((a, l) => a + l.n * ML(l.size), 0); if (sp && ml) left += sp.ml * spent0(ls) / ml; }
-      else if (r.kind === 'p' && r.id !== 'sg') { const m = menu.find(x => x.id === r.id); if (m) left += m.stock * (priv.costs[r.id] || 0); }
-      else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id); if (z) left += z.stock * (priv.mixCosts[r.id] || 0); }
-      else if (r.kind === 'c') { const c = cups.find(x => x.id === r.id); if (c) left += c.stock * (priv.cupCosts[r.id] || 0); } });
-    return { spent, left: Math.min(left, spent) };
-  }
   const spent0 = ls => ls.reduce((a, l) => a + (l.price || 0), 0);
+  // יומן המלאי: המקום היחיד שמחשב כמה נשאר. נקנה − נמכר − סנגריה − הקרקס ± ספירה. כל המסכים והדוח קוראים מכאן
+  const giftMl = r => r.kind === 's' ? priv.gifts.filter(g => g.src === r.id).reduce((a, g) => a + g.ml, 0) : 0;
+  const soldOf = (s, r) => ({ s: s.S, p: s.P, z: s.Z, c: s.Cu })[r.kind][r.id] || 0;
+  const remain = (r, b, s) => BL(b).reduce((a, l) => a + port(r, l), 0) - soldOf(s, r) - used(r.kind, r.id) - giftMl(r) + (priv.adj[r.k] || 0);
+  const dbStock = r => r.kind === 's' ? (spirits.find(x => x.id === r.id) || { ml: 0 }).ml : (({ p: menu, z: mixers, c: cups })[r.kind].find(x => x.id === r.id) || { stock: 0 }).stock;
+  const setStock = (r, v) => { v = Math.max(0, r.kind === 's' ? Math.round(v) : Math.floor(v + 1e-6));
+    if (r.kind === 's') return DB.bar.saveSpirit(pin, { id: r.id, ml: v });
+    if (r.kind === 'p') return DB.bar.saveProduct(pin, { ...menu.find(x => x.id === r.id), stock: v });
+    if (r.kind === 'z') return DB.bar.saveMixer(pin, { ...mixers.find(x => x.id === r.id), stock: v });
+    return DB.bar.saveCup(pin, { id: r.id, stock: v }); };
+  function ledger() {
+    const s = sold();
+    return buyRows().flatMap(x => x[1]).filter(r => bought(r.k)).map(r => {
+      const b = priv.buy[r.k], ls = BL(b), tot = ls.reduce((a, l) => a + port(r, l), 0), raw = remain(r, b, s), left = Math.max(0, raw), unit = tot ? spent0(ls) / tot : 0, sz = ls.map(l => ML(l.size)), now = dbStock(r);
+      return { r, tot, spent: spent0(ls), sold: soldOf(s, r), pot: used(r.kind, r.id), gift: giftMl(r), adj: priv.adj[r.k] || 0, raw, left, unit, now,
+        bottle: r.kind === 's' && sz.every(x => x === sz[0]) ? sz[0] : 0, off: Math.abs(now - (r.kind === 's' ? Math.round(left) : Math.floor(left + 1e-6))) >= 1, val: r.k === 'p:sg' ? 0 : left * unit };
+    });
+  }
+  const r1 = n => (Math.round(n * 10) / 10).toLocaleString('he-IL');
+  const qty = (x, v) => x.r.kind === 's' ? (x.bottle ? r1(v / x.bottle) + ' בק׳' : r1(v / 1000) + ' ל׳') : String(Math.floor(v + 1e-6));
+  // הכסף: עלות = מה שיצא מהבר ולא חוזר. כך קניות = נצרך + הקרקס + נשאר, תמיד. מעוגל לשקל כדי שהשורות יסתכמו
+  function money() {
+    const C = priv.calc, st = stats(), L = ledger(), R = Math.round, sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+    const rev = R(st.cash + st.bit), cash = R(st.cash), spent = R(sum(L, x => x.spent)), gift = R(sum(priv.gifts, g => g.cost)), left = R(sum(L, x => x.val));
+    const other = R(sum(st.pd, o => sum(o.items, i => i.qty * ((i.zid ? (bought('z:' + i.zid) ? 0 : priv.mixCosts[i.zid] || 0) : 0) // פריטים בלי קנייה רשומה: לפי העלות שהוזנה ידנית
+      + (() => { const m = menu.find(x => x.id === i.pid) || {}, src = i.src || m.src; return m.zsrc || bought(src ? 's:' + src : 'p:' + i.pid) ? 0 : priv.costs[i.pid] || 0; })()
+      + (() => { const c = cupOf(i.pid, i); return c && !bought('c:' + c) ? cupCost(c) : 0; })()))));
+    const stockUsed = Math.max(0, spent - gift - left), usedUp = stockUsed + other, vat = R(rev * C.vat / (100 + C.vat)), fix = C.fix > 0, share = R(fix ? C.fix : rev * C.share / 100);
+    const sg = L.find(x => x.r.k === 'p:sg'), potV = sum(L.filter(x => x.pot), x => Math.max(0, x.pot - Math.max(0, x.adj)) * x.unit);
+    const waste = sg && sg.tot ? { n: Math.floor(sg.left), v: R(sg.left / sg.tot * (sg.spent + potV)) } : { n: 0, v: 0 };
+    return { st, L, rev, cash, bit: rev - cash, spent, gift, left, stockUsed, used: usedUp, vat, fix, share, bar: rev - vat - usedUp - share, waste, off: L.filter(x => x.off), short: L.filter(x => x.raw < -0.5) };
+  }
+  const leftover = () => { const m = money(); return { spent: m.spent, left: m.left }; };
   function buyView() {
     const L = leftover();
     return `<div class="card btop"><div><div class="note">סה״כ קניות</div><b>${ils(L.spent)}</b><div class="note">נשאר בבר עכשיו: ${ils(L.left)}</div></div><a class="big" href="${esc(chkUrl())}" target="_blank" rel="noopener">לבדיקה מול מחשבון הבר ←</a></div>
@@ -273,18 +297,26 @@ ${buyImpCard()}
   const pots = () => tN(priv.buy['p:sg']);
   const used = (kind, id) => kind === 's' && POT[id] ? pots() * POT[id] : kind === 'z' && POT[id] ? pots() * POT[id] / 150 : 0;
   async function applyBuy(r, b, cascade = true) {
+    if (cascade) { // נתונים טריים מהשרת לפני שמחשבים, ואזהרה לפני שמשהו מתאפס
+      try { const [pv, o] = await Promise.all([DB.bar.getPrivate(pin), DB.listOrders()]); priv = normPriv(pv); orders = o; } catch (e) { toast('לא נשמר: ' + e.message, true); return refresh(); }
+      const old = priv.buy[r.k], all0 = buyRows().flatMap(x => x[1]), s0 = sold(), w = []; priv.buy[r.k] = b;
+      (r.k === 'p:sg' ? ['p:sg', 's:jim', 'z:z4', 'z:z5'] : [r.k]).forEach(k => { const x = all0.find(y => y.k === k); if (x && bought(k) && remain(x, priv.buy[k], s0) <= 0) w.push(x.name); });
+      const big = r.k === 'p:sg' && tN(b) > 5 ? `רשמת ${tN(b)} סירים, שהם ${BL(b).reduce((a, l) => a + l.n * l.size, 0)} כוסות.\n` : '';
+      if ((w.length || big) && !confirm(big + (w.length ? 'לפי הכמות הזאת, אלה יופיעו כאזלו: ' + w.join(', ') + '.\n' : '') + 'לשמור?')) { if (old) priv.buy[r.k] = old; else delete priv.buy[r.k]; return render(); }
+    }
     const s = sold(), ops = []; let fn;
     if (r.k === 'p:sg') priv.buy['p:sg'] = b;
+    const nb = b, put = () => setStock(r, remain(r, nb, s));
     const ls = BL(b), PR = ls.reduce((a, l) => a + l.price, 0), pt = l => port(r, l);
     const all = ls.reduce((a, l) => a + pt(l), 0); b = { n: tN(b), price: PR };
-    if (r.kind === 's') { const tot = all; ops.push(() => DB.bar.saveSpirit(pin, { id: r.id, ml: Math.max(0, Math.round(tot - (s.S[r.id] || 0) - used('s', r.id))) }));
+    if (r.kind === 's') { const tot = all; ops.push(put);
       fn = p => menu.filter(m => m.src === r.id).forEach(m => { p.costs[m.id] = r2(b.price / tot * m.ml); }); }
-    else if (r.kind === 'p') { const m = menu.find(x => x.id === r.id), tot = Math.floor(all); ops.push(() => DB.bar.saveProduct(pin, { ...m, stock: Math.max(0, tot - (s.P[m.id] || 0)) }));
+    else if (r.kind === 'p') { const m = menu.find(x => x.id === r.id), tot = Math.floor(all); ops.push(put);
       fn = p => { let extra = 0; if (m.id === 'sg') { const j = BL(p.buy['s:jim']), jml = j.reduce((a, l) => a + l.n * ML(l.size), 0); extra = b.n * ((jml ? j.reduce((a, l) => a + l.price, 0) / jml : 0) * POT.jim + (p.mixCosts.z4 || 0) * POT.z4 / 150 + (p.mixCosts.z5 || 0) * POT.z5 / 150); } p.costs[m.id] = r2((b.price + extra) / tot); }; }
-    else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id), tot = Math.floor(all); ops.push(() => DB.bar.saveMixer(pin, { ...z, stock: Math.max(0, Math.floor(tot - (s.Z[z.id] || 0) - used('z', z.id))) })); fn = p => { p.mixCosts[z.id] = r2(b.price / tot); }; }
-    else { const tot = Math.floor(all); ops.push(() => DB.bar.saveCup(pin, { id: r.id, stock: Math.max(0, tot - (s.Cu[r.id] || 0)) })); fn = p => { p.cupCosts[r.id] = r2(b.price / tot); }; }
-    await act(async () => { await savePriv(p => { p.buy[r.k] = { lines: ls }; fn(p); }); for (const op of ops) await op(); }, 'נשמר: המלאי והעלות עודכנו');
-    if (!cascade) return; // מה שקשור לסנגריה מתעדכן גם הוא
+    else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id), tot = Math.floor(all); ops.push(put); fn = p => { p.mixCosts[z.id] = r2(b.price / tot); }; }
+    else { const tot = Math.floor(all); ops.push(put); fn = p => { p.cupCosts[r.id] = r2(b.price / tot); }; }
+    const ok = await act(async () => { await savePriv(p => { p.buy[r.k] = { lines: ls }; fn(p); }); for (const op of ops) await op(); }, 'נשמר: המלאי והעלות עודכנו');
+    if (!ok || !cascade) return; // מה שקשור לסנגריה מתעדכן גם הוא
     const rows = buyRows().flatMap(x => x[1]), again = k => { const x = rows.find(y => y.k === k), bb = priv.buy[k]; return x && tN(bb) > 0 ? applyBuy(x, bb, false) : null; };
     if (r.k === 'p:sg') { for (const k of ['s:jim', 'z:z4', 'z:z5']) await again(k); await again('p:sg'); }
     else if (['s:jim', 'z:z4', 'z:z5'].includes(r.k)) await again('p:sg');
@@ -296,7 +328,7 @@ ${buyImpCard()}
     else if (r.kind === 'p') { const m = menu.find(x => x.id === r.id); ops.push(() => DB.bar.saveProduct(pin, { ...m, stock: 0 })); }
     else if (r.kind === 'z') { const z = mixers.find(x => x.id === r.id); ops.push(() => DB.bar.saveMixer(pin, { ...z, stock: 0 })); }
     else ops.push(() => DB.bar.saveCup(pin, { id: r.id, stock: 0 }));
-    await act(async () => { await savePriv(p => { delete p.buy[r.k]; }); for (const op of ops) await op(); }, 'הוסר מהקניות');
+    await act(async () => { await savePriv(p => { delete p.buy[r.k]; delete p.adj[r.k]; }); for (const op of ops) await op(); }, 'הוסר מהקניות');
     const rows = buyRows().flatMap(x => x[1]), again = k => { const x = rows.find(y => y.k === k), bb = priv.buy[k]; return x && tN(bb) > 0 ? applyBuy(x, bb, false) : null; };
     if (r.k === 'p:sg') for (const k of ['s:jim', 'z:z4', 'z:z5']) await again(k);
     else if (['s:jim', 'z:z4', 'z:z5'].includes(r.k)) await again('p:sg');
@@ -313,22 +345,22 @@ ${buyImpCard()}
   const resort = L => act(async () => { let n = 1;
     for (const c of L) for (const m of menu.filter(x => x.cat === c).sort((a, b) => a.sort - b.sort)) { if (m.sort !== n) await DB.bar.saveProduct(pin, { ...m, sort: n }); n++; }
   }, 'הסדר נשמר');
+  const ln = (a, x, c) => `<div class="${c || ''}"><span>${a}</span><b>${x}</b></div>`;
   function calcView() {
-    const C = priv.calc, pd = paidOrders(), real = pd.reduce((s, o) => s + o.total, 0);
-    const realK = pd.reduce((s, o) => s + o.items.reduce((a, i) => a + (unitCost(i.pid) + cupCost(cupOf(i.pid, i))) * i.qty, 0), 0);
-    const v = menu.filter(m => !m.hide && !(m.zsrc && !(m.price > 0))), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + unitCost(m.id) + cupCost(m.cup), 0) / Math.max(v.length, 1);
-    const proj = C.mode !== 'real', rev = proj ? C.proj * avgP : real, cost = proj ? C.proj * avgK : realK;
-    const vat = rev * C.vat / (100 + C.vat), fix = !proj && C.fix > 0, share = fix ? C.fix : rev * C.share / 100, gift = priv.gifts.reduce((a, g) => a + g.cost, 0), bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
-    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + (fix ? 'מעוגל' : C.share + '%') + ')', share, 'var(--ok)'], ['נשאר למנדו בא', bar, 'var(--blue)']];
-    return `<div class="card calc"><div style="display:flex;gap:6px;margin-bottom:12px"><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית</button><button class="chip${proj ? '' : ' on'}" data-cm="real">לפי ההזמנות עד עכשיו</button></div>
-      ${proj ? `<label>כמה משקאות יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label>` : `<p class="note">${pd.length} הזמנות ששולמו</p>`}
-      <div class="g" style="margin:10px 0 14px"><label>אחוז לשחר<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div>
-      ${L.map(([n, x, c]) => `<div style="display:flex;justify-content:space-between"><span>${esc(n)}</span><b>${ils(x)}</b></div><div class="hb"><i style="width:${Math.max(0, x / mx * 100)}%;background:${c}"></i></div>`).join('')}
-      <div class="g" style="text-align:center;margin-top:6px"><div><div class="note">לשחר אחרי עובדים</div><div class="big2" style="color:${me < 0 ? 'var(--bad)' : 'var(--ok)'}">${ils(me)}</div></div><div><div class="note">למנדו בא</div><div class="big2" style="color:var(--blue)">${ils(bar)}</div></div></div>
-      ${(() => { const B = leftover(); if (!B.spent) return ''; const usedK = proj ? Math.min(cost, B.spent - gift) : Math.max(0, B.spent - B.left - gift), back = Math.max(0, B.spent - gift - usedK);
-        return `<div class="lines" style="margin-top:14px"><div><span>קניות</span><b>${ils(B.spent)}</b></div>${gift ? `<div><span>הקרקס קנה מהבר: ${esc(priv.gifts.map(g => g.name).join(', '))}</span><b style="color:var(--ok)">+${ils(gift)}</b></div>` : ''}<div><span>נוצל ${proj ? '(לפי התחזית)' : 'עד עכשיו'}</span><b>${ils(usedK)}</b></div><div><span>נשאר בבר, חוזר ולא הפסד</span><b style="color:var(--ok)">${ils(back)}</b></div></div>`; })()}
-      <p class="note">רק מה שנמכר נחשב עלות. מה שלא נפתח או לא נמכר נשאר בבר. מע״מ כלול במחיר. העלויות למנה, לכוס ולקערה הן הערכה, ואפשר לשנות אותן ב"תפריט ומלאי". הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
+    const C = priv.calc, proj = C.mode !== 'real', M = money();
+    const top = `<div class="seg2"><button class="chip${proj ? '' : ' on'}" data-cm="real">מה היה בפועל</button><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית לערב הבא</button></div>`;
+    const sets = `<div class="sec">הגדרות החישוב</div><div class="card"><div class="g"><label>חלק שחר: סכום קבוע ₪<input type="number" min="0" value="${C.fix > 0 ? C.fix : ''}" placeholder="לפי אחוז" data-cc="fix"></label><label>או אחוז מההכנסות<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div><p class="note">שינוי האחוז מבטל את הסכום הקבוע.</p></div>`;
+    const mine = sh => `<div class="sec">רק אצלך, לא נכנס לדוח</div><div class="card"><div class="rc">${ln('החלק שלך', ils(sh))}${ln('פחות עובדים', ils(C.staff))}${ln('נשאר לך', ils(sh - C.staff), 'tot' + (sh < C.staff ? ' neg' : ''))}</div></div>`;
+    if (proj) {
+      const v = menu.filter(m => !m.hide && !m.zsrc), n = Math.max(v.length, 1), mx = mixers.filter(z => !z.hide), avgZ = mx.reduce((s, z) => s + (priv.mixCosts[z.id] || 0), 0) / Math.max(mx.length, 1);
+      const rev = C.proj * v.reduce((s, m) => s + m.price, 0) / n, cost = C.proj * v.reduce((s, m) => s + unitCost(m.id) + (m.mix ? avgZ : 0) + cupCost(m.cup), 0) / n, vat = rev * C.vat / (100 + C.vat), sh = rev * C.share / 100;
+      return top + `<div class="card"><label>כמה פריטים יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label><div class="rc">${ln('הכנסות צפויות', ils(rev))}${vat ? ln('פחות מע״מ', ils(vat)) : ''}${ln('פחות עלות', ils(cost))}${ln('פחות חלק שחר (' + C.share + '%)', ils(sh))}${ln('נשאר לבר', ils(rev - vat - cost - sh), 'tot')}</div><p class="note">הערכה לפי ממוצע של כל התפריט, לא לפי מה שבאמת נמכר.</p></div>` + mine(sh) + sets;
+    }
+    return top + offWarn(M) + `<div class="card"><div class="rc">${ln('נכנס מ-' + M.st.pd.length + ' הזמנות', ils(M.rev))}${M.vat ? ln('פחות מע״מ', ils(M.vat)) : ''}${ln('פחות מה שנצרך', ils(M.used))}${ln('פחות חלק שחר' + (M.fix ? '' : ' (' + C.share + '%)'), ils(M.share))}${ln('רווח הבר', ils(M.bar), 'tot' + (M.bar < 0 ? ' neg' : ''))}</div>
+      ${M.waste.n ? `<p class="note">"מה שנצרך" כולל ${M.waste.n} כוסות סנגריה שבושלו ולא נמכרו, בערך ${ils(M.waste.v)}.</p>` : ''}</div>
+      ${M.spent ? `<div class="sec">לאן הלכו הקניות</div><div class="card"><div class="rc">${ln('קניות', ils(M.spent))}${ln('נצרך', ils(M.stockUsed))}${M.gift ? ln('הקרקס קנה מהבר: ' + esc(priv.gifts.map(g => g.name).join(', ')), ils(M.gift)) : ''}${ln('נשאר בבר', ils(M.left), 'tot')}</div></div>` : ''}` + '<button class="big full" data-x="rep">דוח לאחראים בבר</button>' + mine(M.share) + sets;
   }
+  const offWarn = M => M.off.length ? `<div class="warn" style="margin-bottom:10px">המלאי באפליקציה לא תואם לחישוב: ${M.off.map(x => `${esc(x.r.name)} (רשום ${qty(x, x.now)}, אמור להיות ${qty(x, x.left)})`).join(', ')}. ספרת בפועל? תעדכן ב"סיכום".<button class="big full" data-x="fixstk">לתקן לפי החישוב</button></div>` : '';
   function stats() {
     const pd = paidOrders(), per = {};
     pd.forEach(o => o.items.forEach(i => { per[i.name] = per[i.name] || { q: 0, r: 0 }; per[i.name].q += i.qty; per[i.name].r += i.qty * i.price; }));
@@ -336,13 +368,23 @@ ${buyImpCard()}
     return { pd, per, cash: s(o => o.paid_method === 'cash'), bit: s(o => o.paid_method === 'bit'), pend: orders.filter(o => !o.paid_method && !o.cancelled_at) };
   }
   function sumView() {
-    const s = stats(), rows = Object.entries(s.per).sort((a, b) => b[1].r - a[1].r);
-    const soft = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + ((menu.find(m => m.id === i.pid) || {}).zsrc ? unitCost(i.pid) * i.qty : 0), 0), 0);
-    const disp = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + cupCost(cupOf(i.pid, i)) * i.qty, 0), 0);
-    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['עלות שתייה קלה', ils(soft)], ...(() => { const B = leftover(), gift = priv.gifts.reduce((a, g) => a + g.cost, 0); return B.spent ? [['קניות', ils(B.spent)], ...(gift ? [['הקרקס קנה מהבר', '+' + ils(gift)]] : []), ['נשאר בבר (חוזר, לא הפסד)', ils(B.left)], ['נוצל בפועל', ils(Math.max(0, B.spent - B.left - gift))]] : []; })(), ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
-      <button class="big full" id="csv" style="margin:0 0 10px">ייצוא CSV של כל ההזמנות</button>
-      <div class="card"><table><tr><th>משקה</th><th>כמות</th><th>הכנסה</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${ils(v.r)}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין מכירות</td></tr>'}</table></div>`;
+    const M = money(), s = M.st, rows = Object.entries(s.per).sort((a, b) => b[1].r - a[1].r);
+    return offWarn(M) + `<button class="big full" data-x="rep" style="margin:0 0 10px">דוח לאחראים בבר</button>
+      <div class="card"><div class="rc">${ln('ביט', ils(M.bit))}${ln('מזומן', ils(M.cash))}${ln('סה״כ, ' + s.pd.length + ' הזמנות', ils(M.rev), 'tot')}</div>${s.pend.length ? `<p class="note">${s.pend.length} ממתינות לתשלום: ${ils(s.pend.reduce((a, o) => a + o.total, 0))}</p>` : ''}</div>
+      ${M.L.length ? `<div class="sec">מלאי: נקנה פחות מה שיצא</div><div class="card"><table class="inv"><tr><th>פריט</th><th>נקנה</th><th>יצא</th><th>נשאר</th><th></th></tr>${M.L.map(x => `<tr><td>${esc(x.r.name)}<small>${[x.pot ? 'לסנגריה ' + qty(x, x.pot) : '', x.gift ? 'לקרקס ' + qty(x, x.gift) : '', x.adj ? 'תוקן לפי ספירה' : ''].filter(Boolean).join(' · ')}</small></td><td>${qty(x, x.tot)}</td><td>${qty(x, x.tot - x.left)}</td><td><b>${qty(x, x.left)}</b></td><td><button class="lnk" data-x="cnt" data-k="${esc(x.r.k)}">ספירה</button></td></tr>`).join('')}</table><p class="note">"ספירה": כותבים כמה נשאר באמת, והמלאי והרווח מתעדכנים לפי זה.</p></div>` : ''}
+      <div class="sec">מה נמכר</div><div class="card"><table><tr><th>פריט</th><th>כמות</th><th>הכנסה</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${ils(v.r)}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין מכירות</td></tr>'}</table></div>
+      <button class="big ghost full" id="csv">ייצוא CSV של כל ההזמנות</button>`;
   }
+  // פעולות של סיכום, ספירה ודוח
+  document.addEventListener('click', async e => {
+    const t = e.target.closest('[data-x]'); if (!t) return; const a = t.dataset.x;
+    if (a === 'rep') return BarReport.open(money(), priv.gifts);
+    if (a === 'fixstk') return act(async () => { for (const x of money().off) await setStock(x.r, x.left); }, 'המלאי תוקן');
+    if (a === 'cnt') { const x = ledger().find(y => y.r.k === t.dataset.k); if (!x) return;
+      const v = prompt(`${x.r.name}: כמה נשאר בפועל${x.r.kind === 's' ? ', במ״ל' : ''}?`, x.r.kind === 's' ? Math.round(x.left) : Math.floor(x.left + 1e-6)); if (v === null) return;
+      const n = parseFloat(v); if (!(n >= 0)) return toast('צריך לכתוב מספר', true);
+      act(async () => { await savePriv(p => { const d = r2(n - (x.raw - x.adj)); if (Math.abs(d) < 0.01) delete p.adj[x.r.k]; else p.adj[x.r.k] = d; }); await setStock(x.r, n); }, 'הספירה נשמרה'); }
+  });
   function setView() {
     const url = location.origin + location.pathname.replace(/bar(\.html)?$/, '');
     return `<div class="card"><b style="color:var(--ink)">מספר ביט לתשלום</b><input id="bitn" value="${esc(settings.bit_phone || '')}" inputmode="tel" dir="ltr" placeholder="05X-XXXXXXX" style="margin-top:8px">
@@ -394,10 +436,14 @@ ${buyImpCard()}
   const saveP = m => act(() => DB.bar.saveProduct(pin, m), 'נשמר');
   const saveZ = z => act(() => DB.bar.saveMixer(pin, z), 'נשמר');
   // שמירה בטוחה: מושכים קודם את הנתונים העדכניים, כדי לא לדרוס עלויות ששונו ממכשיר אחר
+  let saving = 0;
   async function savePriv(fn) {
-    try { priv = normPriv(await DB.bar.getPrivate(pin)); if (fn) fn(priv); await DB.bar.savePrivate(pin, priv); }
-    catch (e) { toast(e.message, true); if (e.code === 'bad_pin') throw e; }
+    saving++;
+    try { const p = normPriv(await DB.bar.getPrivate(pin)); if (fn) fn(p); await DB.bar.savePrivate(pin, p); priv = p; }
+    catch (e) { const x = new Error('לא נשמר: ' + e.message); x.code = e.code; x.shown = true; toast(x.message, true); throw x; }
+    finally { saving--; }
   }
+  window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.shown) { e.preventDefault(); refresh(); } });
 
   document.addEventListener('click', e => {
     if (e.target.id === 'bimpgo') { bimp = parseBuy($('#bimpt').value); render(); return; }
@@ -482,7 +528,7 @@ ${buyImpCard()}
       if (catList().includes(nw) && !confirm(`כבר יש קטגוריה "${nw}". לאחד אותן?`)) { s.value = old; return; }
       savePriv(p => { p.cats = p.cats.map(x => x === old ? nw : x).filter((x, i, a) => a.indexOf(x) === i); });
       act(async () => { for (const m of menu.filter(x => x.cat === old)) await DB.bar.saveProduct(pin, { ...m, cat: nw }); }, 'השם הוחלף'); }
-    else if (d.cc) { const v = +s.value || 0; const set = c => { c[d.cc] = v; if (d.cc === 'share') delete c.fix; }; set(priv.calc); render(); savePriv(p => set(p.calc)); }
+    else if (d.cc) { const v = +s.value || 0; const set = c => { c[d.cc] = v; if (d.cc === 'share' || !(c.fix > 0)) delete c.fix; }; set(priv.calc); render(); savePriv(p => set(p.calc)); }
     else if (s.id === 'bitn' || s.id === 'bitl') act(() => DB.bar.updateSettings(pin, { bit_phone: $('#bitn').value.trim(), bit_link: $('#bitl').value.trim() }), 'נשמר');
   });
   document.addEventListener('keydown', e => {
@@ -495,7 +541,7 @@ ${buyImpCard()}
   async function start() {
     if (started) return refresh(); started = true;
     DB.subscribe(() => refresh(), { allOrders: true });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); else if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }); // יציאה מהאפליקציה שומרת מה שהוקלד
     setInterval(refresh, 30000); // גיבוי אם חיבור הזמן-אמת נפל
     await refresh();
   }
