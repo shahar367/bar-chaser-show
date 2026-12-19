@@ -318,8 +318,8 @@ ${buyImpCard()}
     const realK = pd.reduce((s, o) => s + o.items.reduce((a, i) => a + (unitCost(i.pid) + cupCost(cupOf(i.pid, i))) * i.qty, 0), 0);
     const v = menu.filter(m => !m.hide && !(m.zsrc && !(m.price > 0))), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + unitCost(m.id) + cupCost(m.cup), 0) / Math.max(v.length, 1);
     const proj = C.mode !== 'real', rev = proj ? C.proj * avgP : real, cost = proj ? C.proj * avgK : realK;
-    const vat = rev * C.vat / (100 + C.vat), share = rev * C.share / 100, gift = priv.gifts.reduce((a, g) => a + g.cost, 0), bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
-    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בא', bar, 'var(--blue)']];
+    const vat = rev * C.vat / (100 + C.vat), fix = !proj && C.fix > 0, share = fix ? C.fix : rev * C.share / 100, gift = priv.gifts.reduce((a, g) => a + g.cost, 0), bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
+    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + (fix ? 'מעוגל' : C.share + '%') + ')', share, 'var(--ok)'], ['נשאר למנדו בא', bar, 'var(--blue)']];
     return `<div class="card calc"><div style="display:flex;gap:6px;margin-bottom:12px"><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית</button><button class="chip${proj ? '' : ' on'}" data-cm="real">לפי ההזמנות עד עכשיו</button></div>
       ${proj ? `<label>כמה משקאות יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label>` : `<p class="note">${pd.length} הזמנות ששולמו</p>`}
       <div class="g" style="margin:10px 0 14px"><label>אחוז לשחר<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div>
@@ -482,7 +482,7 @@ ${buyImpCard()}
       if (catList().includes(nw) && !confirm(`כבר יש קטגוריה "${nw}". לאחד אותן?`)) { s.value = old; return; }
       savePriv(p => { p.cats = p.cats.map(x => x === old ? nw : x).filter((x, i, a) => a.indexOf(x) === i); });
       act(async () => { for (const m of menu.filter(x => x.cat === old)) await DB.bar.saveProduct(pin, { ...m, cat: nw }); }, 'השם הוחלף'); }
-    else if (d.cc) { const v = +s.value || 0; priv.calc[d.cc] = v; render(); savePriv(p => { p.calc[d.cc] = v; }); }
+    else if (d.cc) { const v = +s.value || 0; const set = c => { c[d.cc] = v; if (d.cc === 'share') delete c.fix; }; set(priv.calc); render(); savePriv(p => set(p.calc)); }
     else if (s.id === 'bitn' || s.id === 'bitl') act(() => DB.bar.updateSettings(pin, { bit_phone: $('#bitn').value.trim(), bit_link: $('#bitl').value.trim() }), 'נשמר');
   });
   document.addEventListener('keydown', e => {
