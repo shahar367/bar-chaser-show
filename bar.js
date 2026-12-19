@@ -177,7 +177,7 @@
       const m = menu.find(x => x.id === i.pid) || {}, q = i.qty, c = cupOf(i.pid, i), src = i.src || m.src, ml = i.ml || m.ml;
       P[i.pid] = (P[i.pid] || 0) + q; if (i.zid) Z[i.zid] = (Z[i.zid] || 0) + q; if (c) Cu[c] = (Cu[c] || 0) + q; if (src && ml) S[src] = (S[src] || 0) + q * ml;
     }));
-    priv.gifts.forEach(g => { S[g.src] = (S[g.src] || 0) + g.ml; }); // בקבוקים שהבר נתן, ירדו מהמלאי
+    priv.gifts.forEach(g => { S[g.src] = (S[g.src] || 0) + g.ml; }); // בקבוקים שהקרקס קנה מהבר במחיר עלות, ירדו מהמלאי
     return { P, Z, Cu, S };
   }
   const CAN = ['z0', 'z1', 'z2']; // קולה, זירו, סודה: פחית = מנה
@@ -318,15 +318,15 @@ ${buyImpCard()}
     const realK = pd.reduce((s, o) => s + o.items.reduce((a, i) => a + (unitCost(i.pid) + cupCost(cupOf(i.pid, i))) * i.qty, 0), 0);
     const v = menu.filter(m => !m.hide && !(m.zsrc && !(m.price > 0))), avgP = v.reduce((s, m) => s + m.price, 0) / Math.max(v.length, 1), avgK = v.reduce((s, m) => s + unitCost(m.id) + cupCost(m.cup), 0) / Math.max(v.length, 1);
     const proj = C.mode !== 'real', rev = proj ? C.proj * avgP : real, cost = proj ? C.proj * avgK : realK;
-    const vat = rev * C.vat / (100 + C.vat), share = rev * C.share / 100, gift = priv.gifts.reduce((a, g) => a + g.cost, 0), bar = rev - vat - cost - share - gift, me = share - C.staff, mx = Math.max(rev, 1);
-    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ...(gift ? [['בקבוקים על חשבון הבר: ' + priv.gifts.map(g => g.name).join(', '), gift, 'var(--bad)']] : []), ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בא', bar, 'var(--blue)']];
+    const vat = rev * C.vat / (100 + C.vat), share = rev * C.share / 100, gift = priv.gifts.reduce((a, g) => a + g.cost, 0), bar = rev - vat - cost - share, me = share - C.staff, mx = Math.max(rev, 1);
+    const L = [['הכנסות', rev, 'var(--acc)'], ['מע״מ', vat, 'var(--mut)'], ['עלות משקאות, כוסות וקערות', cost, 'var(--bad)'], ['שחר (' + C.share + '%)', share, 'var(--ok)'], ['נשאר למנדו בא', bar, 'var(--blue)']];
     return `<div class="card calc"><div style="display:flex;gap:6px;margin-bottom:12px"><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית</button><button class="chip${proj ? '' : ' on'}" data-cm="real">לפי ההזמנות עד עכשיו</button></div>
       ${proj ? `<label>כמה משקאות יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label>` : `<p class="note">${pd.length} הזמנות ששולמו</p>`}
       <div class="g" style="margin:10px 0 14px"><label>אחוז לשחר<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div>
       ${L.map(([n, x, c]) => `<div style="display:flex;justify-content:space-between"><span>${esc(n)}</span><b>${ils(x)}</b></div><div class="hb"><i style="width:${Math.max(0, x / mx * 100)}%;background:${c}"></i></div>`).join('')}
       <div class="g" style="text-align:center;margin-top:6px"><div><div class="note">לשחר אחרי עובדים</div><div class="big2" style="color:${me < 0 ? 'var(--bad)' : 'var(--ok)'}">${ils(me)}</div></div><div><div class="note">למנדו בא</div><div class="big2" style="color:var(--blue)">${ils(bar)}</div></div></div>
-      ${(() => { const B = leftover(); if (!B.spent) return ''; const usedK = proj ? Math.min(cost + gift, B.spent) : B.spent - B.left, back = Math.max(0, B.spent - usedK);
-        return `<div class="lines" style="margin-top:14px"><div><span>קניות</span><b>${ils(B.spent)}</b></div><div><span>נוצל ${proj ? '(לפי התחזית)' : 'עד עכשיו'}</span><b>${ils(usedK)}</b></div><div><span>נשאר בבר, חוזר ולא הפסד</span><b style="color:var(--ok)">${ils(back)}</b></div></div>`; })()}
+      ${(() => { const B = leftover(); if (!B.spent) return ''; const usedK = proj ? Math.min(cost, B.spent - gift) : Math.max(0, B.spent - B.left - gift), back = Math.max(0, B.spent - gift - usedK);
+        return `<div class="lines" style="margin-top:14px"><div><span>קניות</span><b>${ils(B.spent)}</b></div>${gift ? `<div><span>הקרקס קנה מהבר: ${esc(priv.gifts.map(g => g.name).join(', '))}</span><b style="color:var(--ok)">+${ils(gift)}</b></div>` : ''}<div><span>נוצל ${proj ? '(לפי התחזית)' : 'עד עכשיו'}</span><b>${ils(usedK)}</b></div><div><span>נשאר בבר, חוזר ולא הפסד</span><b style="color:var(--ok)">${ils(back)}</b></div></div>`; })()}
       <p class="note">רק מה שנמכר נחשב עלות. מה שלא נפתח או לא נמכר נשאר בבר. מע״מ כלול במחיר. העלויות למנה, לכוס ולקערה הן הערכה, ואפשר לשנות אותן ב"תפריט ומלאי". הנתונים האלה נראים רק בניהול.${proj ? ' בתחזית מחושב ממוצע של המשקאות המוצגים.' : ''}</p></div>`;
   }
   function stats() {
@@ -339,7 +339,7 @@ ${buyImpCard()}
     const s = stats(), rows = Object.entries(s.per).sort((a, b) => b[1].r - a[1].r);
     const soft = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + ((menu.find(m => m.id === i.pid) || {}).zsrc ? unitCost(i.pid) * i.qty : 0), 0), 0);
     const disp = s.pd.reduce((a, o) => a + o.items.reduce((b, i) => b + cupCost(cupOf(i.pid, i)) * i.qty, 0), 0);
-    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['עלות שתייה קלה', ils(soft)], ...(() => { const B = leftover(); return B.spent ? [['קניות', ils(B.spent)], ['נשאר בבר (חוזר, לא הפסד)', ils(B.left)], ['נוצל בפועל', ils(B.spent - B.left)]] : []; })(), ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
+    return `<div class="card"><div class="lines" style="border:0;margin:0">${[['הזמנות ששולמו', s.pd.length], ['מזומן', ils(s.cash)], ['ביט', ils(s.bit)], ['סה״כ', ils(s.cash + s.bit)], ['עלות כוסות וקערות', ils(disp)], ['עלות שתייה קלה', ils(soft)], ...(() => { const B = leftover(), gift = priv.gifts.reduce((a, g) => a + g.cost, 0); return B.spent ? [['קניות', ils(B.spent)], ...(gift ? [['הקרקס קנה מהבר', '+' + ils(gift)]] : []), ['נשאר בבר (חוזר, לא הפסד)', ils(B.left)], ['נוצל בפועל', ils(Math.max(0, B.spent - B.left - gift))]] : []; })(), ['ממתינות לתשלום', s.pend.length + ' · ' + ils(s.pend.reduce((a, o) => a + o.total, 0))]].map(([a, x]) => `<div><span>${a}</span><b>${x}</b></div>`).join('')}</div></div>
       <button class="big full" id="csv" style="margin:0 0 10px">ייצוא CSV של כל ההזמנות</button>
       <div class="card"><table><tr><th>משקה</th><th>כמות</th><th>הכנסה</th></tr>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.q}</td><td>${ils(v.r)}</td></tr>`).join('') || '<tr><td colspan="3" class="note">עוד אין מכירות</td></tr>'}</table></div>`;
   }
