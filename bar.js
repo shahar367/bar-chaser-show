@@ -5,7 +5,7 @@
   let pin = localStorage.getItem('mendo_pin') || '', defaultPin = false, typed = '';
   let tab = 'o', filt = 'open', search = '', sound = localStorage.getItem('mendo_sound') !== '0';
   let menu = [], mixers = [], cups = [], spirits = [], settings = {}, orders = [], known = null;
-  const normPriv = p => { p = p || {}; ['costs', 'cupCosts', 'mixCosts', 'buy', 'adj'].forEach(k => { p[k] = p[k] || {}; }); p.cats = Array.isArray(p.cats) ? p.cats : []; p.gifts = Array.isArray(p.gifts) ? p.gifts : []; p.calc = Object.assign({ vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' }, p.calc); return p; };
+  const normPriv = p => { p = p || {}; ['costs', 'cupCosts', 'mixCosts', 'buy', 'adj'].forEach(k => { p[k] = p[k] || {}; }); p.cats = Array.isArray(p.cats) ? p.cats : []; p.gifts = Array.isArray(p.gifts) ? p.gifts : []; p.calc = Object.assign({ vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' }, p.calc); delete p.calc.fix; return p; };
   let priv = normPriv();
   const CUP = { shot: 'כוס צ׳ייסר', cold: 'כוס קר', hot: 'כוס חם', bowl_s: 'קערה קטנה', bowl_l: 'קערה גדולה' };
   const isBowl = id => /^bowl/.test(id || '');
@@ -265,16 +265,22 @@
   const r1 = n => (Math.round(n * 10) / 10).toLocaleString('he-IL');
   const qty = (x, v) => x.r.kind === 's' ? (x.bottle ? r1(v / x.bottle) + ' בק׳' : r1(v / 1000) + ' ל׳') : String(Math.floor(v + 1e-6));
   // הכסף: עלות = מה שיצא מהבר ולא חוזר. כך קניות = נצרך + הקרקס + נשאר, תמיד. מעוגל לשקל כדי שהשורות יסתכמו
+  // החלוקה: הכנסות (כולל הקרקס) − עובדים − מע״מ − עלויות = נטו, והנטו מתחלק באחוזים
+  function split(income, cost) {
+    const C = priv.calc, R = Math.round, staff = R(C.staff), vat = R(income * C.vat / (100 + C.vat)); income = R(income); cost = R(cost);
+    const net = income - staff - vat - cost, share = R(Math.max(0, net) * C.share / 100);
+    return { income, staff, vat, vatP: C.vat, cost, net, share, shareP: C.share, bar: net - share };
+  }
   function money() {
     const C = priv.calc, st = stats(), L = ledger(), R = Math.round, sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
     const rev = R(st.cash + st.bit), cash = R(st.cash), spent = R(sum(L, x => x.spent)), gift = R(sum(priv.gifts, g => g.cost)), left = R(sum(L, x => x.val));
     const other = R(sum(st.pd, o => sum(o.items, i => i.qty * ((i.zid ? (bought('z:' + i.zid) ? 0 : priv.mixCosts[i.zid] || 0) : 0) // פריטים בלי קנייה רשומה: לפי העלות שהוזנה ידנית
       + (() => { const m = menu.find(x => x.id === i.pid) || {}, src = i.src || m.src; return m.zsrc || bought(src ? 's:' + src : 'p:' + i.pid) ? 0 : priv.costs[i.pid] || 0; })()
       + (() => { const c = cupOf(i.pid, i); return c && !bought('c:' + c) ? cupCost(c) : 0; })()))));
-    const stockUsed = Math.max(0, spent - gift - left), usedUp = stockUsed + other, vat = R(rev * C.vat / (100 + C.vat)), fix = C.fix > 0, share = R(fix ? C.fix : rev * C.share / 100);
+    const stockUsed = Math.max(0, spent - gift - left), usedUp = stockUsed + other, D = split(rev + gift, usedUp + gift);
     const sg = L.find(x => x.r.k === 'p:sg'), potV = sum(L.filter(x => x.pot), x => Math.max(0, x.pot - Math.max(0, x.adj)) * x.unit);
     const waste = sg && sg.tot ? { n: Math.floor(sg.left), v: R(sg.left / sg.tot * (sg.spent + potV)) } : { n: 0, v: 0 };
-    return { st, L, rev, cash, bit: rev - cash, spent, gift, left, stockUsed, used: usedUp, vat, fix, share, bar: rev - vat - usedUp - share, waste, off: L.filter(x => x.off), short: L.filter(x => x.raw < -0.5) };
+    return { st, L, rev, cash, bit: rev - cash, spent, gift, left, stockUsed, used: usedUp, ...D, waste, off: L.filter(x => x.off), short: L.filter(x => x.raw < -0.5) };
   }
   const leftover = () => { const m = money(); return { spent: m.spent, left: m.left }; };
   function buyView() {
@@ -349,16 +355,16 @@ ${buyImpCard()}
   function calcView() {
     const C = priv.calc, proj = C.mode !== 'real', M = money();
     const top = `<div class="seg2"><button class="chip${proj ? '' : ' on'}" data-cm="real">מה היה בפועל</button><button class="chip${proj ? ' on' : ''}" data-cm="proj">תחזית לערב הבא</button></div>`;
-    const sets = `<div class="sec">הגדרות החישוב</div><div class="card"><div class="g"><label>חלק שחר: סכום קבוע ₪<input type="number" min="0" value="${C.fix > 0 ? C.fix : ''}" placeholder="לפי אחוז" data-cc="fix"></label><label>או אחוז מההכנסות<input type="number" value="${C.share}" data-cc="share"></label><label>עובדים (על שחר) ₪<input type="number" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" value="${C.vat}" data-cc="vat"></label></div><p class="note">שינוי האחוז מבטל את הסכום הקבוע.</p></div>`;
-    const mine = sh => `<div class="sec">רק אצלך, לא נכנס לדוח</div><div class="card"><div class="rc">${ln('החלק שלך', ils(sh))}${ln('פחות עובדים', ils(C.staff))}${ln('נשאר לך', ils(sh - C.staff), 'tot' + (sh < C.staff ? ' neg' : ''))}</div></div>`;
+    const sets = `<div class="sec">הגדרות החישוב</div><div class="card"><div class="g"><label>עובדים ₪<input type="number" min="0" value="${C.staff}" data-cc="staff"></label><label>מע״מ %<input type="number" min="0" value="${C.vat}" data-cc="vat"></label><label class="w">אחוז לשחר מהנטו<input type="number" min="0" max="100" value="${C.share}" data-cc="share"></label></div></div>`;
+    const tail = D => ln('פחות עובדים', ils(D.staff)) + ln(`פחות מע״מ (${D.vatP}%)`, ils(D.vat)) + ln('פחות עלויות', ils(D.cost)) + ln('נטו', ils(D.net), 'tot' + (D.net < 0 ? ' neg' : '')) + ln(`${D.shareP}% לשחר`, ils(D.share), 'big') + ln(`${100 - D.shareP}% לבר`, ils(D.bar), 'big');
     if (proj) {
       const v = menu.filter(m => !m.hide && !m.zsrc), n = Math.max(v.length, 1), mx = mixers.filter(z => !z.hide), avgZ = mx.reduce((s, z) => s + (priv.mixCosts[z.id] || 0), 0) / Math.max(mx.length, 1);
-      const rev = C.proj * v.reduce((s, m) => s + m.price, 0) / n, cost = C.proj * v.reduce((s, m) => s + unitCost(m.id) + (m.mix ? avgZ : 0) + cupCost(m.cup), 0) / n, vat = rev * C.vat / (100 + C.vat), sh = rev * C.share / 100;
-      return top + `<div class="card"><label>כמה פריטים יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label><div class="rc">${ln('הכנסות צפויות', ils(rev))}${vat ? ln('פחות מע״מ', ils(vat)) : ''}${ln('פחות עלות', ils(cost))}${ln('פחות חלק שחר (' + C.share + '%)', ils(sh))}${ln('נשאר לבר', ils(rev - vat - cost - sh), 'tot')}</div><p class="note">הערכה לפי ממוצע של כל התפריט, לא לפי מה שבאמת נמכר.</p></div>` + mine(sh) + sets;
+      const rev = C.proj * v.reduce((s, m) => s + m.price, 0) / n, cost = C.proj * v.reduce((s, m) => s + unitCost(m.id) + (m.mix ? avgZ : 0) + cupCost(m.cup), 0) / n;
+      return top + `<div class="card"><label>כמה פריטים יימכרו: <b>${C.proj}</b><input type="range" min="0" max="600" step="10" value="${C.proj}" data-cc="proj"></label><div class="rc">${ln('הכנסות צפויות', ils(rev))}${tail(split(rev, cost))}</div><p class="note">הערכה לפי ממוצע של כל התפריט, לא לפי מה שבאמת נמכר.</p></div>` + sets;
     }
-    return top + offWarn(M) + `<div class="card"><div class="rc">${ln('נכנס מ-' + M.st.pd.length + ' הזמנות', ils(M.rev))}${M.vat ? ln('פחות מע״מ', ils(M.vat)) : ''}${ln('פחות מה שנצרך', ils(M.used))}${ln('פחות חלק שחר' + (M.fix ? '' : ' (' + C.share + '%)'), ils(M.share))}${ln('רווח הבר', ils(M.bar), 'tot' + (M.bar < 0 ? ' neg' : ''))}</div>
-      ${M.waste.n ? `<p class="note">"מה שנצרך" כולל ${M.waste.n} כוסות סנגריה שבושלו ולא נמכרו, בערך ${ils(M.waste.v)}.</p>` : ''}</div>
-      ${M.spent ? `<div class="sec">לאן הלכו הקניות</div><div class="card"><div class="rc">${ln('קניות', ils(M.spent))}${ln('נצרך', ils(M.stockUsed))}${M.gift ? ln('הקרקס קנה מהבר: ' + esc(priv.gifts.map(g => g.name).join(', ')), ils(M.gift)) : ''}${ln('נשאר בבר', ils(M.left), 'tot')}</div></div>` : ''}` + '<button class="big full" data-x="rep">דוח לאחראים בבר</button>' + mine(M.share) + sets;
+    return top + offWarn(M) + `<div class="card"><div class="rc">${ln('נכנס מ-' + M.st.pd.length + ' הזמנות', ils(M.rev))}${M.gift ? ln('הקרקס קנה מהבר', ils(M.gift)) + ln('סך ההכנסות', ils(M.income), 'sub') : ''}${tail(M)}</div>
+      ${M.waste.n ? `<p class="note">העלויות הן רק מה שיצא מהבר${M.gift ? `, כולל ${ils(M.gift)} של הבקבוקים שהקרקס קנה` : ''}. יש בהן גם ${M.waste.n} כוסות סנגריה שבושלו ולא נמכרו, בערך ${ils(M.waste.v)}.</p>` : ''}</div>
+      ${M.spent ? `<div class="sec">לאן הלכו הקניות</div><div class="card"><div class="rc">${ln('קניות', ils(M.spent))}${ln('נצרך', ils(M.stockUsed))}${M.gift ? ln('הקרקס קנה מהבר: ' + esc(priv.gifts.map(g => g.name).join(', ')), ils(M.gift)) : ''}${ln('נשאר בבר', ils(M.left), 'tot')}</div></div>` : ''}` + '<button class="big full" data-x="rep">דוח לאחראים בבר</button>' + sets;
   }
   const offWarn = M => M.off.length ? `<div class="warn" style="margin-bottom:10px">המלאי באפליקציה לא תואם לחישוב: ${M.off.map(x => `${esc(x.r.name)} (רשום ${qty(x, x.now)}, אמור להיות ${qty(x, x.left)})`).join(', ')}. ספרת בפועל? תעדכן ב"סיכום".<button class="big full" data-x="fixstk">לתקן לפי החישוב</button></div>` : '';
   function stats() {
@@ -528,7 +534,7 @@ ${buyImpCard()}
       if (catList().includes(nw) && !confirm(`כבר יש קטגוריה "${nw}". לאחד אותן?`)) { s.value = old; return; }
       savePriv(p => { p.cats = p.cats.map(x => x === old ? nw : x).filter((x, i, a) => a.indexOf(x) === i); });
       act(async () => { for (const m of menu.filter(x => x.cat === old)) await DB.bar.saveProduct(pin, { ...m, cat: nw }); }, 'השם הוחלף'); }
-    else if (d.cc) { const v = +s.value || 0; const set = c => { c[d.cc] = v; if (d.cc === 'share' || !(c.fix > 0)) delete c.fix; }; set(priv.calc); render(); savePriv(p => set(p.calc)); }
+    else if (d.cc) { const v = Math.min(Math.max(0, +s.value || 0), d.cc === 'share' ? 100 : 1e6); const set = c => { c[d.cc] = v; }; set(priv.calc); render(); savePriv(p => set(p.calc)); }
     else if (s.id === 'bitn' || s.id === 'bitl') act(() => DB.bar.updateSettings(pin, { bit_phone: $('#bitn').value.trim(), bit_link: $('#bitl').value.trim() }), 'נשמר');
   });
   document.addEventListener('keydown', e => {

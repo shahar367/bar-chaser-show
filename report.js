@@ -1,4 +1,4 @@
-// דוח לאחראים בבר: תמונה אחת לשליחה (קנבס, בלי ספריות) וטקסט לווטסאפ. בלי עלות העובדים של שחר.
+// דוח לאחראים בבר: תמונה אחת לשליחה (קנבס, בלי ספריות) וטקסט לווטסאפ. החלוקה: הכנסות פחות עובדים, מע״מ ועלויות, והנטו באחוזים.
 window.BarReport = (function () {
   const { ils, toast } = U, W = 1080, P = 72;
   const INK = '#3a2205', MUT = '#85775f', ACC = '#e08a00', LINE = '#e3d7c0', BG = '#f8f3e9', CARD = '#fffdf8', OK = '#1f7a4d';
@@ -17,10 +17,10 @@ window.BarReport = (function () {
       g.direction = 'rtl'; g.textBaseline = 'alphabetic'; g.fillStyle = BG; g.fillRect(0, 0, W, c.height);
       y = 128; R('מנדו בר', y, 84, 900); L(day(M), y, 34, 500, MUT); y += 52; R('סיכום הערב', y, 36, 500, MUT); y += 52;
       // התוצאה
-      const rows = [['נכנס מ-' + M.st.pd.length + ' הזמנות', ils(M.rev)], ...(M.vat ? [['פחות מע״מ', ils(M.vat)]] : []), ['פחות מה שנצרך בבר', ils(M.used)], ['פחות חלק שחר', ils(M.share)]];
+      const rows = [['נכנס מ-' + M.st.pd.length + ' הזמנות', ils(M.rev)], ...(M.gift ? [['הקרקס קנה מהבר', ils(M.gift)], ['סך ההכנסות', ils(M.income), 1]] : []), ['פחות עובדים', ils(M.staff)], [`פחות מע״מ (${M.vatP}%)`, ils(M.vat)], ['פחות עלויות' + (M.gift ? ' (נצרך + בקבוקי הקרקס)' : ''), ils(M.cost)], ['נטו', ils(M.net), 1], [`${M.shareP}% לשחר`, ils(M.share)]];
       const h = 76 + rows.length * 60 + 130; g.fillStyle = CARD; g.strokeStyle = LINE; g.lineWidth = 2; g.beginPath(); g.rect(P - 24, y, W - 2 * P + 48, h); g.fill(); g.stroke();
-      y += 74; rows.forEach(([a, b]) => { R(a, y, 36); L(b, y, 36, 700); y += 60; });
-      hr(y - 22, INK, 3); y += 74; R('רווח הבר', y, 48, 900); L(ils(M.bar), y + 6, 92, 900, M.bar < 0 ? '#b3261e' : OK); y += 72;
+      y += 74; rows.forEach(([a, b, k]) => { if (k) hr(y - 42); R(a, y, 36, k ? 900 : 400); L(b, y, 36, 700); y += 60; });
+      hr(y - 22, INK, 3); y += 74; R(`${100 - M.shareP}% לבר`, y, 48, 900); L(ils(M.bar), y + 6, 92, 900, M.bar < 0 ? '#b3261e' : OK); y += 72;
       // תשלומים
       head('איך שילמו'); const bw = W - 2 * P, b = M.rev ? Math.round(bw * M.bit / M.rev) : 0;
       g.fillStyle = ACC; g.fillRect(W - P - b, y - 30, Math.max(0, b - 3), 34); g.fillStyle = '#b9a98a'; g.fillRect(P, y - 30, bw - b, 34); y += 54;
@@ -34,21 +34,21 @@ window.BarReport = (function () {
       // מלאי, שתי עמודות
       const I = M.L.filter(x => x.r.k !== 'p:sg' && x.left >= 1), col = (W - 2 * P - 56) / 2, half = Math.ceil(I.length / 2);
       if (I.length) { head('מה נשאר בבר'); const y0 = y; I.forEach((x, i) => { const k = i < half ? 0 : 1, right = W - P - k * (col + 56), yy = y0 + (i - k * half) * 50; font(29); R(fit(x.r.name, col - 190), yy, 29, 400, INK, right); L(left(x), yy, 29, 700, INK, right - col); }); y = y0 + half * 50; }
-      if (M.gift) { y += 20; hr(y); y += 54; R(`הקרקס מעביר לבר ${ils(M.gift)} על הבקבוקים, בנפרד מההכנסות.`, y, 30, 700); y += 10; }
+      if (M.gift) { y += 20; hr(y); y += 54; R(`ההכנסות כוללות ${ils(M.gift)} שהקרקס מעביר לבר על הבקבוקים.`, y, 30, 700); y += 10; }
       y += 64;
     };
     c.width = W; c.height = 10; paint(); c.height = Math.ceil(y); paint(); return c;
   }
   function text(M, gifts) {
-    return [`*מנדו בר, סיכום הערב ${day(M)}*`, '', `נכנס: ${ils(M.rev)} (${M.st.pd.length} הזמנות)`, `ביט ${ils(M.bit)}, מזומן ${ils(M.cash)}`, ...(M.vat ? [`מע״מ: ${ils(M.vat)}`] : []), `נצרך בבר: ${ils(M.used)}`, `חלק שחר: ${ils(M.share)}`, `*רווח הבר: ${ils(M.bar)}*`,
-      ...(M.spent ? ['', `נקנה ב-${ils(M.spent)}, ונשאר בבר מלאי בשווי ${ils(M.left)}.`] : []), ...(M.gift ? [`הקרקס מעביר לבר עוד ${ils(M.gift)} על הבקבוקים שקנה (${gifts.map(x => x.name).join(', ')}).`] : [])].join('\n');
+    return [`*מנדו בר, סיכום הערב ${day(M)}*`, '', `נכנס: ${ils(M.rev)} (${M.st.pd.length} הזמנות)`, `ביט ${ils(M.bit)}, מזומן ${ils(M.cash)}`, ...(M.gift ? [`הקרקס קנה מהבר: ${ils(M.gift)} (${gifts.map(x => x.name).join(', ')})`, `סך ההכנסות: ${ils(M.income)}`] : []), '', `עובדים: ${ils(M.staff)}`, `מע״מ (${M.vatP}%): ${ils(M.vat)}`, `עלויות: ${ils(M.cost)}`, `*נטו: ${ils(M.net)}*`, `${M.shareP}% לשחר: ${ils(M.share)}`, `*${100 - M.shareP}% לבר: ${ils(M.bar)}*`,
+      ...(M.spent ? ['', `נקנה ב-${ils(M.spent)}, ונשאר בבר מלאי בשווי ${ils(M.left)}.`] : [])].join('\n');
   }
   async function open(M, gifts) {
     try { await Promise.all([400, 500, 700, 900].map(w => document.fonts.load(w + ' 30px Heebo', 'אב12₪'))); } catch (e) {}
     const blob = await new Promise(r => draw(M, gifts).toBlob(r, 'image/png')), url = URL.createObjectURL(blob), name = 'mendo-bar-' + day(M).replace(/\./g, '-') + '.png';
     const file = new File([blob], name, { type: 'image/png' }), can = navigator.canShare && navigator.canShare({ files: [file] });
     const m = document.createElement('div'); m.className = 'modal rep';
-    m.innerHTML = `<div class="in" role="dialog" aria-label="דוח לאחראים"><h3>דוח לאחראים בבר</h3><img alt="סיכום הערב: רווח הבר ${ils(M.bar)}" src="${url}"><div class="acts">${can ? '<button class="big full" data-r="share">שליחה</button>' : ''}<div class="two"><button class="big ${can ? 'ghost ' : ''}full" data-r="save">הורדת התמונה</button><button class="big ghost full" data-r="text">העתקת טקסט</button></div><button class="big ghost full" data-r="x">סגירה</button></div></div>`;
+    m.innerHTML = `<div class="in" role="dialog" aria-label="דוח לאחראים"><h3>דוח לאחראים בבר</h3><img alt="סיכום הערב: לבר ${ils(M.bar)}" src="${url}"><div class="acts">${can ? '<button class="big full" data-r="share">שליחה</button>' : ''}<div class="two"><button class="big ${can ? 'ghost ' : ''}full" data-r="save">הורדת התמונה</button><button class="big ghost full" data-r="text">העתקת טקסט</button></div><button class="big ghost full" data-r="x">סגירה</button></div></div>`;
     document.body.appendChild(m);
     const close = () => { m.remove(); URL.revokeObjectURL(url); document.removeEventListener('keydown', esc); }, esc = e => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', esc);
     m.addEventListener('click', async e => { const b = e.target.closest('[data-r]'), r = b && b.dataset.r;
