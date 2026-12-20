@@ -5,7 +5,7 @@
   let pin = localStorage.getItem('mendo_pin') || '', defaultPin = false, typed = '';
   let tab = 'o', filt = 'open', search = '', sound = localStorage.getItem('mendo_sound') !== '0';
   let menu = [], mixers = [], cups = [], spirits = [], settings = {}, orders = [], known = null;
-  const normPriv = p => { p = p || {}; ['costs', 'cupCosts', 'mixCosts', 'buy', 'adj'].forEach(k => { p[k] = p[k] || {}; }); p.cats = Array.isArray(p.cats) ? p.cats : []; p.gifts = Array.isArray(p.gifts) ? p.gifts : []; p.calc = Object.assign({ vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' }, p.calc); delete p.calc.fix; return p; };
+  const normPriv = p => { p = p || {}; ['costs', 'cupCosts', 'mixCosts', 'buy', 'adj'].forEach(k => { p[k] = p[k] || {}; }); p.cats = Array.isArray(p.cats) ? p.cats : []; p.gifts = Array.isArray(p.gifts) ? p.gifts : []; p.close = Array.isArray(p.close) ? p.close : []; p.calc = Object.assign({ vat: 18, share: 20, staff: 800, proj: 300, mode: 'proj' }, p.calc); delete p.calc.fix; return p; };
   let priv = normPriv();
   const CUP = { shot: 'כוס צ׳ייסר', cold: 'כוס קר', hot: 'כוס חם', bowl_s: 'קערה קטנה', bowl_l: 'קערה גדולה' };
   const isBowl = id => /^bowl/.test(id || '');
@@ -277,10 +277,11 @@
     const other = R(sum(st.pd, o => sum(o.items, i => i.qty * ((i.zid ? (bought('z:' + i.zid) ? 0 : priv.mixCosts[i.zid] || 0) : 0) // פריטים בלי קנייה רשומה: לפי העלות שהוזנה ידנית
       + (() => { const m = menu.find(x => x.id === i.pid) || {}, src = i.src || m.src; return m.zsrc || bought(src ? 's:' + src : 'p:' + i.pid) ? 0 : priv.costs[i.pid] || 0; })()
       + (() => { const c = cupOf(i.pid, i); return c && !bought('c:' + c) ? cupCost(c) : 0; })()))));
-    const stockUsed = Math.max(0, spent - gift - left), usedUp = stockUsed + other, D = split(rev + gift, usedUp + gift);
+    const stockUsed = Math.max(0, spent - gift - left), usedUp = stockUsed + other,
+      close = priv.close, D = split(rev + sum(priv.gifts, g => g.cost), close.length ? sum(close, x => x.c) : usedUp + gift); // close: רשימה סגורה של מה שלא חזר, במקום החישוב מהמלאי
     const sg = L.find(x => x.r.k === 'p:sg'), potV = sum(L.filter(x => x.pot), x => Math.max(0, x.pot - Math.max(0, x.adj)) * x.unit);
-    const waste = sg && sg.tot ? { n: Math.floor(sg.left), v: R(sg.left / sg.tot * (sg.spent + potV)) } : { n: 0, v: 0 };
-    return { st, L, rev, cash, bit: rev - cash, spent, gift, left, stockUsed, used: usedUp, ...D, waste, off: L.filter(x => x.off), short: L.filter(x => x.raw < -0.5) };
+    const waste = !close.length && sg && sg.tot ? { n: Math.floor(sg.left), v: R(sg.left / sg.tot * (sg.spent + potV)) } : { n: 0, v: 0 };
+    return { st, L, close, rev, cash, bit: rev - cash, spent, gift, left, stockUsed, used: usedUp, ...D, waste, off: L.filter(x => x.off), short: L.filter(x => x.raw < -0.5) };
   }
   const leftover = () => { const m = money(); return { spent: m.spent, left: m.left }; };
   function buyView() {
@@ -364,7 +365,7 @@ ${buyImpCard()}
     }
     return top + offWarn(M) + `<div class="card"><div class="rc">${ln('נכנס מ-' + M.st.pd.length + ' הזמנות', ils(M.rev))}${M.gift ? ln('הקרקס קנה מהבר', ils(M.gift)) + ln('סך ההכנסות', ils(M.income), 'sub') : ''}${tail(M)}</div>
       ${M.waste.n ? `<p class="note">העלויות הן רק מה שיצא מהבר${M.gift ? `, כולל ${ils(M.gift)} של הבקבוקים שהקרקס קנה` : ''}. יש בהן גם ${M.waste.n} כוסות סנגריה שבושלו ולא נמכרו, בערך ${ils(M.waste.v)}.</p>` : ''}</div>
-      ${M.spent ? `<div class="sec">לאן הלכו הקניות</div><div class="card"><div class="rc">${ln('קניות', ils(M.spent))}${ln('נצרך', ils(M.stockUsed))}${M.gift ? ln('הקרקס קנה מהבר: ' + esc(priv.gifts.map(g => g.name).join(', ')), ils(M.gift)) : ''}${ln('נשאר בבר', ils(M.left), 'tot')}</div></div>` : ''}` + '<button class="big full" data-x="rep">דוח לאחראים בבר</button>' + sets;
+      ${M.close.length ? `<div class="sec">מה לא חזר</div><div class="card"><div class="rc">${M.close.map(x => ln(esc(x.n), ils(x.c))).join('')}${ln('סך העלויות', ils(M.cost), 'tot')}</div><p class="note">העלויות לפי הרשימה הזאת. כל השאר חזר ולא נספר.</p><button class="lnk" data-x="unclose">לחזור לחישוב לפי המלאי</button></div>` : M.spent ? `<div class="sec">לאן הלכו הקניות</div><div class="card"><div class="rc">${ln('קניות', ils(M.spent))}${ln('נצרך', ils(M.stockUsed))}${M.gift ? ln('הקרקס קנה מהבר: ' + esc(priv.gifts.map(g => g.name).join(', ')), ils(M.gift)) : ''}${ln('נשאר בבר', ils(M.left), 'tot')}</div></div>` : ''}` + '<button class="big full" data-x="rep">דוח לאחראים בבר</button>' + sets;
   }
   const offWarn = M => M.off.length ? `<div class="warn" style="margin-bottom:10px">המלאי באפליקציה לא תואם לחישוב: ${M.off.map(x => `${esc(x.r.name)} (רשום ${qty(x, x.now)}, אמור להיות ${qty(x, x.left)})`).join(', ')}. ספרת בפועל? תעדכן ב"סיכום".<button class="big full" data-x="fixstk">לתקן לפי החישוב</button></div>` : '';
   function stats() {
@@ -384,6 +385,7 @@ ${buyImpCard()}
   // פעולות של סיכום, ספירה ודוח
   document.addEventListener('click', async e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const a = t.dataset.x;
+    if (a === 'unclose') return confirm('למחוק את הרשימה ולחשב עלויות לפי המלאי?') && act(() => savePriv(p => { p.close = []; }), 'נשמר');
     if (a === 'rep') return BarReport.open(money(), priv.gifts);
     if (a === 'fixstk') return act(async () => { for (const x of money().off) await setStock(x.r, x.left); }, 'המלאי תוקן');
     if (a === 'cnt') { const x = ledger().find(y => y.r.k === t.dataset.k); if (!x) return;
