@@ -214,7 +214,7 @@
   // כל שורת קנייה היא בקבוק או פחית (או יחידות לכוסות ומנצ׳יז). גודל במ״ל
   const ML = s => s > 0 && s < 20 ? s * 1000 : s; // גודל ישן בליטרים
   const uOf = (r, l) => r.mode !== 'bc' ? null : l.u || (l.nm && /פחית/.test(l.nm) ? 'can' : l.nm && /בקבוק/.test(l.nm) ? 'l' : r.can ? 'can' : 'l');
-  const SZ = (r, u) => r.mode === 'sp' ? [700, 750, 1000, 500] : r.mode === 'w' ? [5, 10] : r.mode === 'sg' ? [30, 15] : u === 'can' ? [330, 250, 500] : r.kind === 'z' ? [1500, 1000, 2000, 500] : [330, 500];
+  const SZ = (r, u) => r.mode === 'sp' ? [700, 750, 1000, 500] : r.mode === 'w' ? [5, 10] : r.mode === 'sg' ? [15, 30] : u === 'can' ? [330, 250, 500] : r.kind === 'z' ? [1500, 1000, 2000, 500] : [330, 500];
   const szTxt = (r, v) => r.mode === 'w' ? (v === 5 ? '750 מ״ל · 5 כוסות' : v === 10 ? '1.5 ל׳ · 10 כוסות' : v + ' כוסות') : r.mode === 'sg' ? v + ' כוסות' : v >= 1000 ? (v / 1000) + ' ל׳' : v + ' מ״ל';
   const szOf = (r, l, u) => { const L = SZ(r, u); if (r.mode === 'u') return 1; const v = r.mode === 'sp' || (r.mode === 'bc' && r.kind === 'z' && u === 'l') ? ML(l.size) : l.size;
     if (r.mode === 'bc' && (!(v >= 100) || (u === 'can' && v > 1000))) return L[0]; return v > 0 ? v : L[0]; };
